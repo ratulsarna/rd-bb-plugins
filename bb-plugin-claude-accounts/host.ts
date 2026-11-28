@@ -42,6 +42,7 @@ async function probe(): Promise<Omit<Probe, "login">> {
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
     "ANTHROPIC_BASE_URL",
   ].filter((key) => process.env[key]);
   if (overrides.length)
