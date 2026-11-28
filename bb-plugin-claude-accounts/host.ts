@@ -42,6 +42,7 @@ async function probe(): Promise<Omit<Probe, "login">> {
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
     "ANTHROPIC_BASE_URL",
   ].filter((key) => process.env[key]);
   if (overrides.length)
@@ -95,6 +96,9 @@ const manager = createLoginManager({
       env: {
         ...process.env,
         BROWSER: "/usr/bin/false",
+        // Claude Code prints a shortened link by default; it has no
+        // redirect_uri to check.
+        CLAUDE_CODE_FULL_SIGN_IN_LINK: "1",
         FORCE_COLOR: "0",
         TERM: "dumb",
       },
