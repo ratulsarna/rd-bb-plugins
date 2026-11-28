@@ -12,7 +12,7 @@ Pause active Claude sessions before switching and resume them afterward. The plu
 
 ## How it works
 
-BB's host RPC runs the installed `claude auth login --claudeai` on each target. Claude owns the OAuth exchange, token refresh, and credential storage. The plugin keeps pending login links in memory, sends submitted codes directly to Claude's stdin, and discards them. It neither copies OAuth credentials between machines nor stores login codes in plugin settings or logs.
+BB's host RPC runs the installed `claude auth login --claudeai` on each target. It sets `CLAUDE_CODE_FULL_SIGN_IN_LINK`, so Claude prints the full login link, whose callback address the plugin checks before showing it. Claude owns the OAuth exchange, token refresh, and credential storage. The plugin keeps pending login links in memory, sends submitted codes directly to Claude's stdin, and discards them. It neither copies OAuth credentials between machines nor stores login codes in plugin settings or logs.
 
 Each machine permits one pending login. Logins expire after ten minutes and stop when the plugin or host worker shuts down. Reloading the browser keeps pending logins accessible. Reloading the plugin cancels pending logins. Offline machines and failed logins do not roll back successful switches elsewhere.
 

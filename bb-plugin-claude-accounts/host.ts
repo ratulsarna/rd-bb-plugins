@@ -95,6 +95,9 @@ const manager = createLoginManager({
       env: {
         ...process.env,
         BROWSER: "/usr/bin/false",
+        // Claude Code prints a shortened link by default; it has no
+        // redirect_uri to check.
+        CLAUDE_CODE_FULL_SIGN_IN_LINK: "1",
         FORCE_COLOR: "0",
         TERM: "dumb",
       },
