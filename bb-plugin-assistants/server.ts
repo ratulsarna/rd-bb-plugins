@@ -8,7 +8,7 @@ import { z } from "zod";
 import { INBOX_MIGRATIONS, registerInbox } from "inbox-core/server";
 // Relative on purpose: a path install loads server.ts directly, where the
 // bundler's "@/" alias does not exist.
-import { createIdentityResolver } from "./lib/assistant-identity";
+import { createIdentityResolver, isPipelineCardThread } from "./lib/assistant-identity";
 import {
   assistantConversationContext,
   assistantDestinationSchema,
@@ -365,7 +365,16 @@ export default function plugin(bb: BbPluginApi) {
     };
   };
 
-  const memoryCommand = async (action: string, threadId: string, flag?: string) => {
+  /** A memory write changes its whole home's state, so neither the thread it names nor its caller may be a Pipeline card thread. */
+  const refuseCardThreads = async (...threadIds: Array<string | undefined>) => {
+    for (const threadId of threadIds) {
+      if (threadId !== undefined && isPipelineCardThread(await bb.sdk.threads.get({ threadId })))
+        throw new Error(`${threadId} coordinates a Pipeline card; it cannot change its assistant's memory`);
+    }
+  };
+
+  const memoryCommand = async (action: string, threadId: string, flag: string | undefined, caller: string | undefined) => {
+    if (action !== "status" || flag === "--clear") await refuseCardThreads(threadId, caller);
     if (action === "on") return `Memory on for ${await memory.on(threadId)}, main chat ${threadId}`;
     const identity = await memoryIdentity(threadId);
     if (action === "off") {
@@ -410,7 +419,7 @@ export default function plugin(bb: BbPluginApi) {
           case "memory":
             if (args[0] === "view" && args[1] === "--home" && args.length === 3) return { exitCode: 0, stdout: await viewCommand(ctx?.threadId, args[2]) };
             if (!args[0] || !args[1]) break;
-            return { exitCode: 0, stdout: `${await memoryCommand(args[0], args[1], args[2])}\n` };
+            return { exitCode: 0, stdout: `${await memoryCommand(args[0], args[1], args[2], ctx?.threadId)}\n` };
           case "recall": {
             const { identity, numbers: [id, n = 1] } = await readMemory(args, ctx?.threadId);
             if (id === undefined) break;
@@ -434,6 +443,7 @@ export default function plugin(bb: BbPluginApi) {
           }
           case "import": {
             if (args.length < 2) break;
+            await refuseCardThreads(args[0], ctx?.threadId);
             memory.startImport(await memoryIdentity(args[0]), args.slice(1));
             return { exitCode: 0, stdout: `Import started; see bb assistants memory status ${args[0]}\n` };
           }
@@ -621,7 +631,7 @@ export default function plugin(bb: BbPluginApi) {
       if (!thread.environmentId) return { rows: [] };
       const identity = await storageKeyOfEnvironment(thread.environmentId, true);
       const archived = (await bb.sdk.threads.list({ archived: true, projectId: thread.projectId, hasParent: false }))
-        .filter((past) => past.environmentId && past.archivedAt != null);
+        .filter((past) => past.environmentId && past.archivedAt != null && !isPipelineCardThread(past));
       // One lookup per home, not per thread: a busy assistant has dozens.
       const environmentIds = [...new Set(archived.map((past) => past.environmentId!))];
       const keys = new Map(await Promise.all(

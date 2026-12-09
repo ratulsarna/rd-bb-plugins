@@ -1,6 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { ASSISTANTS_PROJECT_NAME, homeSegmentUnder } from "./assistant-identity";
+import { ASSISTANTS_PROJECT_NAME, homeSegmentUnder, isPipelineCardThread } from "./assistant-identity";
 
 // Private Sync owns these mappings. Parse only the public fields we consume.
 const nodeSchema = z.object({
@@ -39,6 +39,8 @@ export async function assistantConversationContext(bb: BbPluginApi, threadId: st
   const thread = await bb.sdk.threads.get({ threadId });
   if (!thread.environmentId || thread.parentThreadId || thread.archivedAt != null)
     throw new Error("Choose an existing, unarchived root assistant conversation");
+  if (isPipelineCardThread(thread))
+    throw new Error("This thread coordinates a Pipeline card; it is not an assistant conversation");
   const [env, project, status, directory] = await Promise.all([
     bb.sdk.environments.get({ environmentId: thread.environmentId }),
     bb.sdk.projects.get({ projectId: thread.projectId }),

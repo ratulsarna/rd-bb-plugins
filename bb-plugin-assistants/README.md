@@ -55,6 +55,10 @@ Disabled sync permits a same-machine local start after destination checks.
 The flow copies no files. Sam's journal pointers use the destination vault.
 
 Bots renders each unarchived root conversation with its SDK machine name.
+A thread Pipeline starts in a home to coordinate one card is not the
+assistant's conversation: it gets no row, never shows under **Past chats**,
+cannot be replaced or become memory's main chat, and cannot change the home's
+memory, whether it names itself or calls the command.
 Right-click a row and open **Past chats** to list that assistant's archived
 conversations from every machine, newest first. Each one opens read-only.
 The eye on a row, or **Hide when collapsed** in its menu, puts that
@@ -267,7 +271,7 @@ warning of each assistant that has memory.
 `pastAssistantThreads({ threadId: string })` returns
 `{ rows: Array<{ id: string; createdAt: number; archivedAt: number }> }`: the
 archived root conversations in the same project whose home resolves to the
-same assistant identity, newest archive first.
+same assistant identity, Pipeline card threads left out, newest archive first.
 
 ## Disposable verification
 

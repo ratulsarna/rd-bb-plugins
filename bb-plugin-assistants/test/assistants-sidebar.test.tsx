@@ -704,6 +704,47 @@ describe("Bots row identity", () => {
   });
 });
 
+describe("Pipeline card threads", () => {
+  const root = (id: string, environmentId: string, originPluginId: string | null = null) =>
+    ({
+      ...thread(id, {
+        title: id,
+        projectId: "assist-1",
+        environment: { id: environmentId } as BoardThread["environment"],
+      }),
+      originPluginId,
+    }) as BoardThread;
+  const botIds = async () =>
+    Array.from(
+      (await screen.findByRole("region", { name: "Bots" })).querySelectorAll("[data-sidebar-thread-id]"),
+      (row) => row.getAttribute("data-sidebar-thread-id"),
+    );
+  const lookedUp = () =>
+    rpcCalls
+      .filter((call) => call.method === "assistantIdentities" || call.method === "listAssistantAvatars")
+      .flatMap((call) => (call.input as { environmentIds: string[] }).environmentIds);
+
+  it("gives an assistant one row when a card thread runs in its home, and none to a home with only a card thread", async () => {
+    configureFakeSdk({
+      threads: [
+        root("thr_sam", "env-sam"),
+        root("thr_card_sam", "env-sam", "pipeline"),
+        root("thr_card_forge", "env-forge", "pipeline"),
+        root("thr_run", "env-sam", "automations"),
+      ],
+      projects: [sidebarProject("assist-1", "assistants")],
+      assistantIdentities: { "env-sam": "assist-1:sam", "env-forge": "assist-1:forge" },
+      memory: [{ identity: "assist-1:sam", warning: "Memory summaries keep failing", main: "thr_sam" }],
+    });
+    renderList();
+
+    await waitFor(async () => expect((await botIds()).sort()).toEqual(["thr_run", "thr_sam"]));
+    const bots = await screen.findByRole("region", { name: "Bots" });
+    expect(within(bots).getAllByRole("img", { name: /^Memory warning/ })).toHaveLength(2);
+    expect(lookedUp()).toContain("env-sam");
+    expect(lookedUp()).not.toContain("env-forge");
+  });
+});
 
 it.each(["down", "up", "same then down"])("drags any retained conversation as one assistant group: %s", async (direction) => {
   const initial = direction === "up" ? ["assist-1:forge", "assist-1:sam"] : ["assist-1:sam", "assist-1:forge"];
