@@ -23,6 +23,17 @@ export function selectedAssistantsProjectId(
   )?.id ?? null;
 }
 
+/**
+ * Pipeline starts a root thread per card in an assistant's home to coordinate
+ * that card. It runs in the home but is never the assistant's chat.
+ */
+export function isPipelineCardThread(thread: {
+  parentThreadId: string | null;
+  originPluginId: string | null;
+}): boolean {
+  return thread.parentThreadId === null && thread.originPluginId === "pipeline";
+}
+
 /** The home directory segment that is Sam, in every host's fleet root. */
 export const SAM_HOME_SEGMENT = "sam";
 

@@ -1,6 +1,9 @@
 import { useMemo } from "react";
-import { experimental_useSidebarThreads as useSidebarThreads } from "@get-bb/plugin-sdk/app";
-import { selectedAssistantsProjectId } from "@/lib/assistant-identity";
+import {
+  experimental_useSidebarThreads as useSidebarThreads,
+  type PluginSidebarThread,
+} from "@get-bb/plugin-sdk/app";
+import { isPipelineCardThread, selectedAssistantsProjectId } from "@/lib/assistant-identity";
 import { useAssistantHidden, type AssistantHiddenApi } from "@/lib/use-assistant-hidden";
 import { useAssistantIdentities, type AssistantIdentitiesApi } from "@/lib/use-assistant-identities";
 import { useAssistantOrder, type AssistantOrderApi } from "@/lib/use-assistant-order";
@@ -18,6 +21,16 @@ export interface BotsData {
   loaded: boolean;
 }
 
+/** A live root conversation of the fleet: one Bots row. */
+export function isBotThread(thread: PluginSidebarThread, projectId: string): boolean {
+  return (
+    thread.projectId === projectId &&
+    thread.parentThreadId === null &&
+    !thread.isArchived &&
+    !isPipelineCardThread(thread)
+  );
+}
+
 /**
  * What the Bots rows are placed, tucked and sized by. Read beside the board
  * rather than inside the section, so the board can wait for it: rows drawn
@@ -32,10 +45,7 @@ export function useBotsData(): BotsData {
       projectId
         ? threads.flatMap(
             (thread) =>
-              thread.projectId === projectId &&
-              thread.parentThreadId === null &&
-              !thread.isArchived &&
-              thread.environment?.id
+              isBotThread(thread, projectId) && thread.environment?.id
                 ? [thread.environment.id]
                 : [],
           )

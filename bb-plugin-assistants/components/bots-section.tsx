@@ -21,7 +21,7 @@ import type { RowReorder } from "inbox-core/components/sidebar-row";
 import { assistantDisplayOrder, projectAssistantReorder } from "@/lib/assistant-order";
 import { useAssistantAvatars } from "@/lib/use-assistant-avatars";
 import { useAssistantMemory } from "@/lib/use-assistant-memory";
-import type { BotsData } from "@/lib/use-bots-data";
+import { isBotThread, type BotsData } from "@/lib/use-bots-data";
 import { usePortalScopeProps } from "inbox-core/lib/portal-scope";
 import { toast } from "sonner";
 import type { assistantRpcContract } from "@/server";
@@ -41,7 +41,7 @@ interface BotsSectionProps {
  * bottom by activity until placed.
  *
  * Child threads are an assistant's workers, not assistants — only root
- * threads get rows.
+ * threads get rows, and not the ones Pipeline starts to coordinate a card.
  */
 export function BotsSection({
   bots,
@@ -76,12 +76,7 @@ export function BotsSection({
     if (!projectId) return [];
     return assistantDisplayOrder(
       threads
-        .filter(
-          (thread) =>
-            thread.projectId === projectId &&
-            thread.parentThreadId === null &&
-            !thread.isArchived,
-        )
+        .filter((thread) => isBotThread(thread, projectId))
         .map((thread) => ({
           thread,
           environmentId: thread.environment?.id ?? null,
