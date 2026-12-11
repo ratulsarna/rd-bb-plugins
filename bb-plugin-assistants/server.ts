@@ -8,7 +8,7 @@ import { z } from "zod";
 import { INBOX_MIGRATIONS, registerInbox } from "inbox-core/server";
 // Relative on purpose: a path install loads server.ts directly, where the
 // bundler's "@/" alias does not exist.
-import { createIdentityResolver, isPipelineCardThread } from "./lib/assistant-identity";
+import { ASSISTANTS_PROJECT_NAME, createIdentityResolver, isPipelineCardThread } from "./lib/assistant-identity";
 import {
   assistantConversationContext,
   assistantDestinationSchema,
@@ -17,6 +17,7 @@ import {
   targetingAutomationsOf,
 } from "./lib/assistant-conversation";
 import { isTimeZone } from "./memory/history";
+import { CODEX_MEMORY } from "./memory/prompt";
 import { MEMORY_CHANNEL, MemoryService } from "./memory/service";
 import { SUMMARY_RUNNERS } from "./memory/summarize";
 
@@ -236,6 +237,11 @@ export default function plugin(bb: BbPluginApi) {
   // Memory state lives beside each assistant's tree, outside data.db: see memory/state.ts.
   const memory = new MemoryService(bb, path.join(path.dirname(db.name), "memory"));
   bb.onDispose(() => memory.dispose());
+  bb.agents.configure(({ provider, project, thread, origin }) => {
+    const main = provider.id === "codex" && project.name.toLowerCase() === ASSISTANTS_PROJECT_NAME &&
+      !thread.parentThreadId && origin.pluginId !== "side-chat" && memory.rows().some((row) => row.main === thread.id);
+    return { tools: [], skills: [], instructions: main ? CODEX_MEMORY : undefined };
+  });
   const memorySettings = bb.settings.define({
     summaryRunner: {
       type: "select",
@@ -587,7 +593,7 @@ export default function plugin(bb: BbPluginApi) {
       const context = await assistantConversationContext(bb, replaceThreadId);
       if (request.projectId !== context.thread.projectId)
         throw new Error("Keep the assistants project selected");
-      // Its memory follows its one conversation, which Claude Code compacts in place.
+      // A fresh chat would start before its memory could be attached.
       if (memory.isOn(context.identity)) throw new Error("Memory is on for this assistant, so it keeps this conversation");
       await context.validate(destinationHostId, homePath);
       // Listed before spawning, so an unreachable automations plugin refuses

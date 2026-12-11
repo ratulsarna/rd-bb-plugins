@@ -151,8 +151,8 @@ describe("memory on and off install and remove the hook in the home", () => {
     const w = world();
     worlds.push(w);
     const svc = w.service();
-    w.thread("thr_codex", { providerId: "codex" });
-    await expect(svc.on("thr_codex")).rejects.toThrow(/needs a Claude Code thread/);
+    w.thread("thr_pi", { providerId: "pi" });
+    await expect(svc.on("thr_pi")).rejects.toThrow(/needs a Claude Code or Codex thread/);
     fs.mkdirSync(path.join(w.home, ".claude"));
     fs.writeFileSync(settingsOf(w.home), '{ "outputStyle": "zz", }');
     await expect(svc.on("thr_main")).rejects.toThrow(/settings\.json: .*fix it, then try again/);

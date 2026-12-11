@@ -1,6 +1,5 @@
 // Memory for opted-in assistants: logs each main chat from bb's event log into its tree, keeps the
-// summaries coming, and gives the chat its memory at every session start. The chat never moves: Claude
-// Code compacts it, and the SessionStart hook hands it the view again. One instance per plugin load.
+// summaries coming, and gives the chat its memory at every session start. One instance per plugin load.
 import fs from "node:fs";
 import path from "node:path";
 import type { spawn } from "node:child_process";
@@ -219,12 +218,13 @@ export class MemoryService {
     }
   }
 
-  /** The machine and home `threadId` runs in. */
-  private async homeOf(threadId: string): Promise<{ hostId: string; home: string }> {
-    const { environmentId } = await this.bb.sdk.threads.get({ threadId });
+  /** Only Claude Code needs files in the assistant home. */
+  private async syncHook(threadId: string, on: boolean): Promise<void> {
+    const { environmentId, providerId } = await this.bb.sdk.threads.get({ threadId });
+    if (providerId !== "claude-code") return;
     const env = environmentId ? await this.bb.sdk.environments.get({ environmentId }) : null;
     if (!env?.path) throw new Error(`${threadId} runs in no home`);
-    return { hostId: env.hostId, home: env.path };
+    await setHook(this.bb, { hostId: env.hostId, home: env.path }, on, threadId);
   }
 
   /** Let go of the tracked chats bb took away while nobody was looking. */
@@ -353,8 +353,7 @@ export class MemoryService {
   private keepHook(identity: string, main: string, since: number): void {
     const { on, main: current } = this.state(identity);
     if (this.disposed || !on || current !== main) return;
-    this.homeOf(main)
-      .then((home) => setHook(this.bb, home, true, main))
+    this.syncHook(main, true)
       .then(
         () => {
           if (!this.disposed) this.unwarn(identity, isHookWarning);
@@ -386,15 +385,15 @@ export class MemoryService {
     await this.drain(identity);
   }
 
-  /** Binds `threadId` as the main chat and installs the hook that gives it its memory. Running it again repairs the hook. */
+  /** Binds the main chat. Codex gets its instructions from bb, Claude Code from a hook in the home. */
   async on(threadId: string): Promise<string> {
     const { identity, env, thread } = await assistantConversationContext(this.bb, threadId);
-    // The view reaches a new session only through the Claude Code hook.
-    if (thread.providerId !== "claude-code") throw new Error(`memory needs a Claude Code thread; ${threadId} runs ${thread.providerId}`);
+    if (thread.providerId !== "claude-code" && thread.providerId !== "codex")
+      throw new Error(`memory needs a Claude Code or Codex thread; ${threadId} runs ${thread.providerId}`);
     const s = this.state(identity);
     if (this.importing.has(identity)) throw new Error("an import is running for this assistant; turn memory on when it is done");
     if (s.on && s.main && s.main !== threadId && !(await this.fate(s.main))) throw new Error(`memory is already on, with main chat ${s.main}`);
-    await setHook(this.bb, { hostId: env.hostId, home: env.path! }, true, threadId);
+    if (thread.providerId === "claude-code") await setHook(this.bb, { hostId: env.hostId, home: env.path! }, true, threadId);
     this.unwarn(identity, isHookWarning);
     if (s.on && s.main && s.main !== threadId) {
       // The old main chat leaves as an earlier one does: drained first, kept in `previous` until that works.
@@ -410,10 +409,11 @@ export class MemoryService {
 
   /** Stops logging, then removes the hook from the home `threadId` runs in; the log, `recall` and `date` stay. */
   async off(identity: string, threadId: string): Promise<void> {
+    const main = this.state(identity).main;
     this.update(identity, { on: false });
     this.bb.realtime.publish(MEMORY_CHANNEL, { identity });
     try {
-      await setHook(this.bb, await this.homeOf(threadId), false);
+      await this.syncHook(main ?? threadId, false);
     } catch (error) {
       throw new Error(`memory is off for ${identity}, but its hook could not be removed: ${message(error)}`);
     }

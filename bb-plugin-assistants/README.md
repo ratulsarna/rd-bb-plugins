@@ -71,14 +71,20 @@ a second project named `Assistants` is not hidden by capitalization.
 
 ## Memory
 
-Memory gives one Claude Code assistant a conversation that never ends. It is
+Memory gives a Claude Code or Codex assistant a conversation that never ends. It is
 off until you turn it on for that assistant. It follows Victor Taelin's
 OptChat design: every message is logged word for word, a tree of one-line
 summaries is built over the log, and every session starts with a 64-128 KB
 view of the whole chat.
 
-The assistant keeps one thread for good. Claude Code compacts it when its
-context fills, and a `SessionStart` hook hands it the view again: on startup,
+On Codex, bb gives only the main chat an instruction to run
+`"$BB_CLI" assistants memory view --home "$PWD"` at startup, after a clear
+and after each compaction. Codex reads the result directly. A successful
+standalone read stays out of the log. If the session was already running
+when memory was enabled, stop it when idle so it picks up the instruction
+on the next turn. The summary model is independent of the chat model.
+
+On Claude Code, a `SessionStart` hook hands it the view again: on startup,
 clear and compact, for the main chat only, it writes `memory view` to
 `<home>/nosync/bb-memory-<thread>.md` and tells the agent to read that file
 before anything else. A resume keeps its memory in context and gets nothing,
@@ -137,13 +143,13 @@ write stops an import; run it again to resume.
 
 | Command | Does |
 |---|---|
-| `bb assistants memory on <thread-id>` | Turn memory on for a Claude Code root thread and install the hook; this thread becomes the main chat and is logged from its start. |
+| `bb assistants memory on <thread-id>` | Make a Claude Code or Codex root thread the main chat and log it from its start. Installs the hook for Claude Code. |
 | `bb assistants memory off <thread-id>` | Stop logging and remove the hook. The log, `recall` and `date` stay. |
 | `bb assistants memory status <thread-id> [--clear]` | On or off, main chat, counts, view size, summary progress, import progress, warnings. `--clear` clears warnings. |
 | `bb assistants recall <id> [n]` | Open line `id+n` of the view into its two halves; `n = 1` gives the message whole. |
 | `bb assistants date <id>` | The date and time of message `id`, zone named in words first (`2026-08-17 10:30 UTC+05:30 (2026-08-17T10:30:00+05:30)`), so a model converts it to the user's time zone. |
 | `bb assistants memory rebuild <thread-id> <id>` | Summarize again every line from message `id` on, after a prompt change. Old lines serve the view until their new ones land; `memory status` shows the lines left. A message logged as the user's that a script sent (`[heartbeat]`, `[bb automation …]`) becomes work. Pause summaries while it starts. |
-| `bb assistants memory view --home <dir>` | From a memory-on assistant's main chat running in `<dir>`: its rules and current view, with what they cover. Empty for any other caller: helpers in its home, or a `claude` it started elsewhere. |
+| `bb assistants memory view --home <dir>` | Returns the rules and current view for the main chat in its own home. Returns nothing for helpers and other homes. |
 | `bb assistants refresh <thread-id>` \| `--all` | Put a memory-on assistant's main chat, or every one, on bb's current instructions: stop, then compact. A busy chat is refused; `--all` refreshes the rest and exits 1. |
 | `bb assistants import <thread-id> <source>...` | Before memory is first on: seed the log from old threads (`thr_…`) or absolute JSONL paths on the server (`{kind, text, date}` per line). Runs in the background and resumes when run again. |
 

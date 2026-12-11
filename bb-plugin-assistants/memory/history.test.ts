@@ -90,6 +90,8 @@ it("drops a plain successful recall but keeps a failed or compound one", () => {
     command("bb assistants recall 1 $(rm -rf x)", 0),
     // Codex's shell wrapper, with either quotes and with or without a path.
     command("/bin/bash -lc 'bb assistants recall 21 1'", 0),
+    command(`/bin/bash -lc '"$BB_CLI" assistants recall 0 1'`, 0),
+    command(`/bin/bash -lc '"$BB_CLI" assistants memory view --home "$PWD" && make'`, 0),
     command('zsh -c "bb assistants date 7 --assistant thr_a1"', 0),
     command("/bin/bash -lc 'bb assistants recall 0 1 && rm -rf x'", 0),
     command("/bin/bash -lc 'bb assistants recall 3 2'", 1),
@@ -100,6 +102,8 @@ it("drops a plain successful recall but keeps a failed or compound one", () => {
     ["tool", "$ bb assistants recall 0 1 && rm -rf x"],
     ["echo", "out\nexit 0"],
     ["tool", "$ bb assistants recall 1 $(rm -rf x)"],
+    ["echo", "out\nexit 0"],
+    ["tool", `$ /bin/bash -lc '"$BB_CLI" assistants memory view --home "$PWD" && make'`],
     ["echo", "out\nexit 0"],
     ["tool", "$ /bin/bash -lc 'bb assistants recall 0 1 && rm -rf x'"],
     ["echo", "out\nexit 0"],

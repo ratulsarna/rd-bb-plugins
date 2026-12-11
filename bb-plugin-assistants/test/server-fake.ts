@@ -69,6 +69,7 @@ export function serverApi(initial: ServerApiOptions = {}): ServerApiHarness {
         },
       },
       cli: { register: () => {} },
+      agents: { configure: () => {} },
       events: { on: () => {} },
       experimental_hooks: { on: () => {}, recheck: async () => {} },
       onDispose: () => {},

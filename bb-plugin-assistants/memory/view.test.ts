@@ -1,5 +1,6 @@
 import type { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { makePluginAgentConfigurationContext } from "@get-bb/plugin-sdk/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import plugin from "../server";
 import { IDENTITY, settle, world } from "./world";
@@ -19,6 +20,49 @@ afterEach(async () => {
 });
 
 describe("bb assistants memory view", () => {
+  it("keeps one log through Claude → Codex → Claude, without feeding the snapshot back into it", async () => {
+    const w = world();
+    worlds.push(w);
+    plugin(w.bb);
+    await settle();
+    const { runCli, resolveAgentConfiguration } = w.harness.behavior;
+    const instructions = async (id: string, pluginId: string | null = null) =>
+      (await resolveAgentConfiguration(makePluginAgentConfigurationContext({
+        project: { name: "Assistants" }, thread: { id, parentThreadId: null },
+        provider: { id: "codex" }, origin: { pluginId },
+      }))).instructions;
+    const bind = async (action: string, id: string) =>
+      expect(await runCli(["memory", action, id])).toMatchObject({ exitCode: 0 });
+    w.thread("thr_codex", { providerId: "codex" });
+    w.say("thr_main", "before switch");
+    await bind("on", "thr_main");
+    expect(await runCli(["memory", "on", "thr_codex"])).toMatchObject({ exitCode: 1 });
+    expect(await instructions("thr_codex")).toBeFalsy();
+    await bind("off", "thr_main");
+    w.failures.files = new Error("Codex should not need Claude settings");
+    await bind("on", "thr_codex");
+    expect(await instructions("thr_codex")).toContain('"$BB_CLI" assistants memory view --home "$PWD"');
+    expect(await instructions("thr_codex", "side-chat")).toBeFalsy();
+    expect(await instructions("thr_helper")).toBeFalsy();
+    const view = async (threadId: string) =>
+      (await runCli(["memory", "view", "--home", w.home], { threadId })).stdout;
+    expect(await view("thr_main")).toBe("");
+    const snapshot = await view("thr_codex");
+    expect(snapshot).toContain("before switch");
+    w.emit("thr_codex", "item/completed", { item: {
+      type: "commandExecution", command: `/bin/bash -lc '"$BB_CLI" assistants memory view --home "$PWD"'`,
+      exitCode: 0, aggregatedOutput: snapshot,
+    } });
+    w.reply("thr_codex", "after switch");
+    w.emit("thr_codex", "item/completed", { item: { type: "contextCompaction" } });
+    expect(await view("thr_codex")).toContain("0+1|user: before switch\n1+1|unii: after switch\n</chat>");
+    await bind("off", "thr_codex");
+    expect(await instructions("thr_codex")).toBeFalsy();
+    delete w.failures.files;
+    await bind("on", "thr_main");
+    expect(await view("thr_main")).toContain("0+1|user: before switch\n1+1|unii: after switch\n</chat>");
+  });
+
   it("gives the snapshot to the assistant's main chat in its home only, never to a helper or a nested run", async () => {
     const w = world();
     worlds.push(w);
