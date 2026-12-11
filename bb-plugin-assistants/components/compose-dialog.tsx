@@ -65,7 +65,7 @@ export function ComposeDialog({
     let live = true;
     setDestinationResult(null);
     setHomePath(null);
-    if (replaceThreadId && hostId && seeds && !seeds.memory) {
+    if (replaceThreadId && hostId && seeds) {
       setError(null);
       rpc.call("assistantDestination", { threadId: replaceThreadId, hostId }).then((result) => {
         if (!live) return;
@@ -83,7 +83,7 @@ export function ComposeDialog({
     <Dialog.Root
       open={replaceThreadId !== null}
       onOpenChange={(next: boolean) => {
-        if (!next) onClose();
+        if (!next && !submitting) onClose();
       }}
     >
       <Dialog.Portal>
@@ -102,6 +102,7 @@ export function ComposeDialog({
               <button
                 type="button"
                 aria-label="Close"
+                disabled={submitting}
                 className="absolute right-4 top-4 flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <HugeiconsIcon icon={Cancel01Icon} className="size-[18px]" />
@@ -112,12 +113,12 @@ export function ComposeDialog({
               New thread with {name}
             </Dialog.Title>
             <Dialog.Description className="mt-1.5 pr-8 text-sm leading-relaxed text-muted-foreground">
-              Start a fresh root conversation with an empty session. Machine and Home
-              set its destination. Sending archives the current conversation and moves
-              its automations to the new one.
+              {seeds && (seeds.memory
+                ? "Choose Claude Code or Codex. We’ll check that the new chat can read your saved memory before moving helpers and automations. The old chat stays in Past chats."
+                : "Start a fresh conversation. Sending archives the current chat and moves its automations to the new one.")}
             </Dialog.Description>
 
-            {seeds && !seeds.memory && (
+            {seeds && (
               <>
                 <label className="mt-3 flex items-center gap-2 text-sm">
                   <span className="shrink-0 text-muted-foreground">Machine</span>
@@ -151,12 +152,9 @@ export function ComposeDialog({
             )}
 
             <div className="mt-5">
+              {submitting && seeds?.memory && <p role="status" className="mb-3 text-sm">Checking memory and moving the chat… This can take a few minutes.</p>}
               {error ? (
                 <p className="text-sm text-destructive">{error}</p>
-              ) : seeds?.memory ? (
-                <p className="text-sm text-muted-foreground">
-                  Memory is on for {name}, so it keeps this one conversation. To start a new one, turn memory off first.
-                </p>
               ) : seeds && destination?.ready ? (
                 <NewThreadComposer
                   defaultProjectId={seeds.projectId}
@@ -187,6 +185,7 @@ export function ComposeDialog({
                     try {
                       const result = await rpc.call("createReplacementThread", {
                         replaceThreadId,
+                        keepMemory: seeds.memory,
                         title: seeds.title,
                         request,
                         destinationHostId: hostId,
@@ -197,6 +196,9 @@ export function ComposeDialog({
                       onClose();
                       navigate.toThread(result.newThreadId);
                       onNavigate();
+                    } catch (cause) {
+                      toast.error(cause instanceof Error ? cause.message : String(cause));
+                      throw cause;
                     } finally {
                       setSubmitting(false);
                     }

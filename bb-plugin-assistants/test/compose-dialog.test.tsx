@@ -131,3 +131,27 @@ it("withholds the composer for an unready target and shows its reason", async ()
   expect(screen.queryByRole("button", { name: "Send conversation" })).toBeNull();
   expect(rpcCalls.filter((call) => call.method === "createReplacementThread")).toEqual([]);
 });
+
+it("uses the same composer with memory on and sends the chosen provider, model and edited draft", async () => {
+  configureFakeSdk({
+    assistantSeeds: { old: { ...seeds, providerId: "claude-code", memory: true } },
+    assistantDestinations: { srv: destination("srv") },
+    deferRpc: ["createReplacementThread"],
+  });
+  const onClose = vi.fn();
+  render(<ComposeDialog replaceThreadId="old" onClose={onClose} onNavigate={() => {}} />);
+  const prompt = await screen.findByRole("textbox", { name: "Prompt" });
+  expect(screen.getByText(/saved memory/)).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: "Provider" }), { target: { value: "codex" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Model" }), { target: { value: "chosen-model" } });
+  fireEvent.change(prompt, { target: { value: "Resume my work" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send conversation" }));
+  expect(await screen.findByText(/Checking memory/)).toBeTruthy();
+  expect(rpcCalls.at(-1)).toMatchObject({ method: "createReplacementThread", input: {
+    keepMemory: true, replaceThreadId: "old",
+    request: { providerId: "codex", model: "chosen-model", input: [{ text: "Resume my work" }] },
+  } });
+  expect(onClose).not.toHaveBeenCalled();
+  await act(async () => resolvePendingRpc("createReplacementThread", "oldest", { newThreadId: "new" }));
+  expect(navigateCalls).toEqual([{ method: "toThread", arg: "new" }]);
+});

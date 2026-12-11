@@ -6,6 +6,7 @@ import type { spawn } from "node:child_process";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { assistantConversationContext } from "../lib/assistant-conversation";
 import { createIdentityResolver, type ResolvedIdentity } from "../lib/assistant-identity";
+import { requireIdle } from "../lib/idle-thread";
 import { setHook } from "./hook";
 import { snapshot } from "./prompt";
 import { type EventRow, LOGGED_TYPES, recordsOf, spokenDate } from "./history";
@@ -42,17 +43,6 @@ type EventType = (typeof LOGGED_TYPES)[number];
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-type ChatState = Awaited<ReturnType<BbPluginApi["sdk"]["threads"]["list"]>>[number] & { queued: number };
-/** Why a refresh leaves a chat alone: the stop or the compact would cut into something. */
-const BUSY: Array<[string, (t: ChatState) => boolean]> = [
-  ["is in a turn", (t) => t.status === "active" || t.status === "starting" || t.status === "stopping"],
-  // bb retries only the latest failed turn, and the compact would become it.
-  ["has a failed turn a refresh would take Retry from", (t) => t.status === "error"],
-  ["is waiting for your answer", (t) => t.hasPendingInteraction],
-  // The queue itself: bb's queuedWork summary hides waiting messages behind a failed one, and its own notices.
-  ["has messages waiting", (t) => t.queued > 0],
-  ["is running background work", (t) => t.activity.activeBackgroundCommandCount + t.activity.activeBackgroundAgentCount + t.activity.activeWorkflowCount > 0],
-];
 const HOOK_WARNING = "memory hook not installed";
 const isHookWarning = (text: string) => text.startsWith(HOOK_WARNING);
 
@@ -388,8 +378,7 @@ export class MemoryService {
   /** Binds the main chat. Codex gets its instructions from bb, Claude Code from a hook in the home. */
   async on(threadId: string): Promise<string> {
     const { identity, env, thread } = await assistantConversationContext(this.bb, threadId);
-    if (thread.providerId !== "claude-code" && thread.providerId !== "codex")
-      throw new Error(`memory needs a Claude Code or Codex thread; ${threadId} runs ${thread.providerId}`);
+    this.requireProvider(thread.providerId);
     const s = this.state(identity);
     if (this.importing.has(identity)) throw new Error("an import is running for this assistant; turn memory on when it is done");
     if (s.on && s.main && s.main !== threadId && !(await this.fate(s.main))) throw new Error(`memory is already on, with main chat ${s.main}`);
@@ -405,6 +394,24 @@ export class MemoryService {
     await this.reconcile(identity);
     await this.catchUp(identity, threadId);
     return identity;
+  }
+
+  requireProvider(providerId: string | undefined): void {
+    if (providerId !== "claude-code" && providerId !== "codex") throw new Error("Memory needs a Claude Code or Codex thread.");
+  }
+
+  requireMain(identity: string, threadId: string): void {
+    const state = this.state(identity);
+    if (!state.on || state.main !== threadId) throw new Error("Only the main chat with memory on can switch models.");
+  }
+
+  /** Change the reader in one durable write. Keep logging both chats until the old one is archived. */
+  transfer(identity: string, from: string, to: string): void {
+    this.live();
+    this.requireMain(identity, from);
+    const previous = this.state(identity).previous.filter((id) => id !== to);
+    this.update(identity, { main: to, previous: [...previous, from] });
+    this.bb.realtime.publish(MEMORY_CHANNEL, { identity });
   }
 
   /** Stops logging, then removes the hook from the home `threadId` runs in; the log, `recall` and `date` stay. */
@@ -487,14 +494,10 @@ export class MemoryService {
     if (!this.rows().some((row) => row.main === threadId)) throw new Error(`${threadId} is not the main chat of an assistant with memory on`);
     const { projectId, title } = await this.bb.sdk.threads.get({ threadId });
     const name = title ?? threadId;
-    const [listed, queue] = await Promise.all([
-      this.bb.sdk.threads.list({ projectId, hasParent: false, includeHidden: true }),
-      this.bb.sdk.threads.queuedMessages.list({ threadId }),
-    ]);
+    const listed = await this.bb.sdk.threads.list({ projectId, hasParent: false, includeHidden: true });
     const row = listed.find((t) => t.id === threadId);
     if (!row) throw new Error(`could not read ${name}'s state; try again`);
-    const busy = BUSY.find(([, is]) => is({ ...row, queued: queue.length }));
-    if (busy) throw new Error(`${name} ${busy[0]}. Refresh again once it is idle.`);
+    await requireIdle(this.bb, row, "Refresh");
     await this.bb.sdk.threads.stop({ threadId });
     // A stop its machine does not confirm leaves the chat stopping, which a compact refuses.
     try {

@@ -78,6 +78,7 @@ export function world() {
   /** Each environment's home: `env` is the assistant's own. */
   const environments = new Map([["env", { id: "env", projectId: "fleet", hostId: "srv", path: home as string | null }]]);
 
+  const automations = new Map<string, string>();
   const sdk: FakeSdkOverrides = {
       threads: {
         get: async ({ threadId }) => {
@@ -156,6 +157,18 @@ export function world() {
       },
       plugins: {
         callRpc: async ({ pluginId, method, input, outputSchema }) => {
+          if (pluginId === "automations") {
+            if (method === "automations_overview") return outputSchema.parse({
+              automations: Array.from(automations, ([id, targetThreadId]) => ({
+                automation: { id, name: id, projectId: "ops", execution: { mode: "agent", targetThreadId } },
+              })),
+            });
+            if (method === "automations_update") {
+              const { automationId, agent } = input as { automationId: string; agent: { target: { threadId: string } } };
+              automations.set(automationId, agent.target.threadId);
+              return outputSchema.parse({});
+            }
+          }
           if (pluginId === "private-sync") {
             const node = (p: string) => ({ hostId: "srv", path: p, phase: "ready", ready: true, error: null });
             if (method === "status") {
@@ -181,5 +194,5 @@ export function world() {
     return harness.lifecycle.dispose();
   };
 
-  return { bb, harness, base, home, assistantsRoot, environments, threads, events, failures, taps, actions, queues, stops, thread, emit, say, reply, service, dispose };
+  return { bb, harness, automations, base, home, assistantsRoot, environments, threads, events, failures, taps, actions, queues, stops, thread, emit, say, reply, service, dispose };
 }

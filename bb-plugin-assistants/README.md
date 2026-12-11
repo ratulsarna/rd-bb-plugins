@@ -10,16 +10,30 @@ Bots section and keeps the assistants project out of the inbox lanes.
 After any inbox-core change, run `npm run build` here before a reload: bb's
 change check looks only inside the plugin folder and skips `node_modules`.
 
-Use a Bots row's **New thread with …** action to open BB's normal composer.
+Use **↻** on a Bots row to open **New thread with …** in bb’s normal composer.
 **Machine** chooses where the fresh root conversation starts. **Home** shows
 the same assistant home segment under that machine's mapped assistants root.
 Only machines with a canonical assistants root appear in the selector;
 offline or unready mapped machines remain visible with their reasons.
 The dialog shows the destination **Vault**, connection status, and readiness
-reason. Source history is a reference in the first message; the new session
-starts empty.
+reason. Select the model, edit the opening message and send.
 
-Sending replaces the source on any machine. The plugin creates the new
+With memory off, the first message links back to the old chat and the new
+session starts empty. With memory on, use the main chat’s **↻** and choose
+Claude Code or Codex. The new chat uses the same saved history and summary
+model. Switching takes one extra model turn. A hidden chat reads a snapshot
+and must return a code from its end before it receives the draft. The check
+appears at the start of the new conversation. It can take a few minutes.
+
+The bot and direct helpers must be idle. A queued message blocks the switch
+unless it is a future, ungrouped, editable text reminder from the user.
+Those reminders keep their times and use the new chat’s model. The plugin
+moves the helpers, reminders and automations, changes the main chat and
+archives the old chat under **Past chats**. A failed memory check leaves
+the original chat in place. If a move fails partway through, the plugin
+tries to undo it and reports anything that needs attention.
+
+For a fresh chat without memory, sending replaces the source on any machine. The plugin creates the new
 conversation, points every agent automation that targeted the source at it,
 then archives the source. A refusal before creation keeps the source. If an
 automation cannot be moved, the source stays live so its runs keep working,
@@ -96,8 +110,7 @@ placeholder memory file so even a first failed load warns. Every plugin load
 installs it again for each memory-on assistant, bringing the current script.
 `memory off` takes out only that hook and the script. A running Claude Code
 process picks the change up without a restart.
-The home syncs, so every machine gets them. **New thread with…** is closed
-while memory is on.
+The home syncs, so every machine gets them.
 
 A chat that never ends never picks up new bb instructions on its own: bb
 hands a session its instructions (plugin text such as Pipeline's model
@@ -233,6 +246,7 @@ assistants mapping produces an empty `homePath` and `homes`.
 ```ts
 {
   replaceThreadId: string;
+  keepMemory: boolean; // from assistantSeeds, checked against the current binding
   title: string | null; // accepted; server preserves the source thread title
   destinationHostId: string;
   homePath: string; // exact mapped destination root + source home segment
@@ -240,8 +254,8 @@ assistants mapping produces an empty `homePath` and `homes`.
 }
 ```
 
-It returns `{ newThreadId: string, warning?: string }`. `warning` is set when
-an automation could not be moved (source kept) or the archive failed.
+It returns `{ newThreadId: string, warning?: string }`. Check `warning` for
+anything that needs attention after the new chat has taken over.
 The server forwards the composer's project, provider, model, reasoning,
 permission, service tier, execution provenance, prompt inputs, and optional
 `sendAt`. It supplies `environment: { type: "host", hostId: destinationHostId,
@@ -258,20 +272,22 @@ Policy refusals, missing/offline/unready destinations, failed barriers, and
 synchronous `threads.spawn` errors throw through BB's RPC layer: HTTP 500 with
 `{ ok: false, error: { code: "handler_error", message: string } }`.
 Policy checks, barriers, and listing automations fail before `threads.spawn`.
-A synchronous spawn error keeps the source and composer draft. Automation and
-archive failures occur after creation and are success results with `warning`,
-rather than thrown failures.
+A synchronous spawn error keeps the source and composer draft.
 
-HTTP success confirms conversation creation; provider provisioning can fail
+With memory off, HTTP success confirms conversation creation. Automation
+and archive failures return a warning. Provider provisioning can fail
 afterward, leaving a created thread with `thread_provisioning_failed`. Inspect
 that thread's status to verify startup. The source is archived once creation
 succeeds, without waiting for provider startup; reopen it from **Past chats**.
 
-When memory is on for the source assistant, `createReplacementThread` refuses:
-the assistant keeps its one conversation.
+With memory on, `createReplacementThread` accepts only the main conversation.
+It queues the startup check to install the memory reader before the first
+turn, then dispatches it immediately. The submitted message and its optional
+send time are forwarded only after the check succeeds. The plugin holds
+dispatch while it moves helpers and transfers the memory binding.
 
 `assistantMemory({})` returns
-`{ rows: Array<{ identity: string; warning: string | null }> }`: the latest
+`{ rows: Array<{ identity: string; warning: string | null; main: string | null }> }`: the latest
 warning of each assistant that has memory.
 
 `pastAssistantThreads({ threadId: string })` returns

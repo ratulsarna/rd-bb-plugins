@@ -19,6 +19,7 @@ import {
 import { isTimeZone } from "./memory/history";
 import { CODEX_MEMORY } from "./memory/prompt";
 import { MEMORY_CHANNEL, MemoryService } from "./memory/service";
+import { createMemorySwitch, type ReplacementOptions } from "./memory/switch";
 import { SUMMARY_RUNNERS } from "./memory/summarize";
 
 const threadIdInput = z.object({ threadId: z.string().trim().min(1) });
@@ -43,7 +44,7 @@ export const assistantRpcContract = defineRpcContract({
       serviceTier: z.string().optional(),
       homePath: z.string().nullable(),
       homes: z.array(z.object({ name: z.string(), path: z.string() })),
-      /** Memory is on: the assistant keeps this one conversation. */
+      /** The replacement must keep this assistant’s memory. */
       memory: z.boolean(),
     }),
   },
@@ -109,6 +110,7 @@ export const assistantRpcContract = defineRpcContract({
   },
   createReplacementThread: {
     input: z.object({
+      keepMemory: z.boolean().default(false),
       replaceThreadId: z.string().trim().min(1),
       title: z.string().nullable(),
       request: z.object({
@@ -237,9 +239,11 @@ export default function plugin(bb: BbPluginApi) {
   // Memory state lives beside each assistant's tree, outside data.db: see memory/state.ts.
   const memory = new MemoryService(bb, path.join(path.dirname(db.name), "memory"));
   bb.onDispose(() => memory.dispose());
+  const switches = createMemorySwitch(bb, memory);
   bb.agents.configure(({ provider, project, thread, origin }) => {
     const main = provider.id === "codex" && project.name.toLowerCase() === ASSISTANTS_PROJECT_NAME &&
-      !thread.parentThreadId && origin.pluginId !== "side-chat" && memory.rows().some((row) => row.main === thread.id);
+      !thread.parentThreadId && origin.pluginId !== "side-chat" &&
+      (switches.previews.has(thread.id) || memory.rows().some((row) => row.main === thread.id));
     return { tools: [], skills: [], instructions: main ? CODEX_MEMORY : undefined };
   });
   const memorySettings = bb.settings.define({
@@ -312,7 +316,7 @@ export default function plugin(bb: BbPluginApi) {
   };
 
   /**
-   * The caller's memory snapshot when it is a memory-on assistant's main chat running in `home`; empty
+   * The main chat or its pending replacement can read a snapshot in its own home. Empty
    * for anyone else, helpers in its home included. A `claude` the main chat starts elsewhere inherits
    * its thread id but not its home. Throws only when it cannot tell.
    */
@@ -324,10 +328,11 @@ export default function plugin(bb: BbPluginApi) {
     if (!resolved.ok || resolved.awaitingSource) throw new Error(`could not tell which assistant ${threadId} belongs to; try again`);
     if (resolved.identity === null) return "";
     const s = memory.state(resolved.identity);
-    if (!s.on || s.main !== threadId) return "";
+    const preview = switches.previews.get(threadId);
+    if (!s.on || (s.main !== threadId && preview?.identity !== resolved.identity)) return "";
     const { path: envPath } = await bb.sdk.environments.get({ environmentId });
     if (envPath === null || path.resolve(envPath) !== path.resolve(home)) return "";
-    return memory.snapshot(resolved.identity, threadId);
+    return preview?.view ?? memory.snapshot(resolved.identity, threadId);
   };
 
   const USAGE = {
@@ -466,6 +471,7 @@ export default function plugin(bb: BbPluginApi) {
   bb.rpc.register(assistantRpcContract, {
     async assistantSeeds({ threadId }) {
       const context = await assistantConversationContext(bb, threadId);
+      if (memory.isOn(context.identity)) memory.requireMain(context.identity, threadId);
       // A source conversation can outlive its provider; use normal composer defaults then.
       const options = await bb.sdk.threads.defaultExecutionOptions({ threadId }).catch((error: unknown) => {
         bb.log.warn(`Could not seed execution options for ${threadId}: ${String(error)}`);
@@ -589,18 +595,20 @@ export default function plugin(bb: BbPluginApi) {
       bb.realtime.publish(ASSISTANT_ORDER_CHANNEL, {});
       return { ids: readAssistantOrder() };
     },
-    async createReplacementThread({ replaceThreadId, request, destinationHostId, homePath }) {
+    async createReplacementThread({ replaceThreadId, request, destinationHostId, homePath, keepMemory }) {
       const context = await assistantConversationContext(bb, replaceThreadId);
       if (request.projectId !== context.thread.projectId)
         throw new Error("Keep the assistants project selected");
-      // A fresh chat would start before its memory could be attached.
-      if (memory.isOn(context.identity)) throw new Error("Memory is on for this assistant, so it keeps this conversation");
+      if (keepMemory) {
+        memory.requireMain(context.identity, replaceThreadId);
+        memory.requireProvider(request.providerId);
+      }
       await context.validate(destinationHostId, homePath);
       // Listed before spawning, so an unreachable automations plugin refuses
       // the restart instead of stranding jobs on an archived thread.
       const automations = await targetingAutomationsOf(bb, replaceThreadId);
       // Copy composer selections only. Filing and lifecycle always belong to this flow.
-      const fresh = await bb.sdk.threads.spawn({
+      const options = {
         projectId: request.projectId,
         providerId: request.providerId,
         model: request.model,
@@ -612,7 +620,10 @@ export default function plugin(bb: BbPluginApi) {
         sendAt: request.sendAt,
         title: context.thread.title ?? undefined,
         environment: { type: "host", hostId: destinationHostId, workspace: { type: "unmanaged", path: homePath } },
-      } as Parameters<typeof bb.sdk.threads.spawn>[0]);
+      } as ReplacementOptions;
+      if (keepMemory) return switches.replace(context, options, { hostId: destinationHostId, home: homePath }, automations);
+      if (memory.isOn(context.identity)) throw new Error("Memory settings changed. Reopen the dialog.");
+      const fresh = await bb.sdk.threads.spawn(options);
       const stuck = await repointAutomations(bb, automations, fresh.id);
       // Runs against an archived thread are skipped, so the old one stays
       // live until every automation follows the new one.

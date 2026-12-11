@@ -289,7 +289,7 @@ function AssistantRow({
   onOpen: (threadId: string) => void;
   onOpenPast: (threadId: string) => void;
   onRestart: (threadId: string) => void;
-  /** Only on a memory-on assistant's main chat, which keeps its session for good. */
+  /** Only on the main chat of an assistant with memory on. */
   onRefresh: (() => void) | undefined;
   onEditSubtitle: () => void;
   onSaveSubtitle: (value: string) => void;
@@ -459,7 +459,7 @@ function AssistantRow({
       </button>
       <button
         type="button"
-        title="New thread"
+        title="New thread or switch model"
         aria-label={`New thread with ${name}${thread.host ? ` on ${thread.host.name}` : ""}`}
         onClick={() => onRestart(thread.id)}
         className="shrink-0 rounded-md px-1.5 py-2 text-[13px] text-muted-foreground/50 hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
