@@ -142,6 +142,18 @@ logged), blocks bb marks agent-only, and a successful plain
 `bb assistants recall` or `date` call. Tool output over 30,000 characters
 keeps its head and tail.
 
+Shell commands and their successful results can share a summary call.
+For records of 256 to 7,500 bytes including the kind, the tree shows a
+short preview with a `[recall ID]` marker. The first merge that needs a
+model expands those previews to the stored text, up to four records at
+once. Larger records, failed results and conversation messages keep the
+usual treatment. The log and message IDs stay the same. Use
+`bb assistants recall <id> 1` to open the stored message.
+
+Completed summaries stay in place on reload. Pending messages can become
+previews, so check both unsummarized messages and queued merges in
+`bb assistants memory status <thread-id>` when following a backlog.
+
 Where it lives: on the bb server, beside the plugin's database, in
 `memory/<project>__<home>/` (`main/` is the log, `tree/` the summaries,
 `view.json` the view, `memory.json` the state). It is outside `data.db`, so a

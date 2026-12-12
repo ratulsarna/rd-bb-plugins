@@ -28,7 +28,8 @@ The summaries form a binary tree: each message is compressed into a line (a
 short message is its own line), then adjacent lines are merged in pairs, again
 and again. So recent lines cover one message each, and older lines cover more. A
 message not summarized yet shows as "(not summarized yet: zoom it)". A text too
-long for one message is split over several in a row.`;
+long for one message is split over several in a row. A [recall ID] marker
+means the middle of a command or result is omitted from this preview.`;
 
 /** The system prompt of one summary call: it writes one line and has no tools. */
 export const SUMMARY_PROMPT = `You write an AI agent's memory of a chat that never ends: one step of a
@@ -41,7 +42,9 @@ Your line stands in for its messages for weeks or years. The agent opens it
 only when its words show that what it needs is inside: what your line omits is
 lost for good. The agent takes the latest line on a thing as the truth.
 
-- <input> is what you compress. Write only what <input> says.
+- <input> is what you compress. Write only what <input> says. It may contain
+  full commands and results in place of previews. Keep each outcome with
+  the command that produced it. An exit code alone cannot prove success.
 
 - <chat> is context: use it only to tell what <input> refers to. Add nothing
   from it to your line, not even as context: each item there has its own line,

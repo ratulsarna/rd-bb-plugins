@@ -461,6 +461,7 @@ export class MemoryService {
       `view: ${lines} lines, ${view} bytes`,
       ...(view > VIEW_HI && s.main ? [`Partial recap: ${bytes(snapshot(chat, s.main, true))} bytes. Use recall for omitted messages.`] : []),
       `unsummarized: ${chat.unsummarized}, in flight: ${chat.inFlight}, failed: ${chat.failures}`,
+      `queued merges: ${chat.queuedMerges}`,
       ...(chat.redoing ? [`rebuilding: ${chat.redoing} lines left`] : []),
       `summaries: ${this.summarizer.runner} ${this.summarizer.model}, ${this.summarizer.pool} at once`,
       ...(blocked ? [blocked] : []),

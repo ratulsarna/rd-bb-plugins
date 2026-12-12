@@ -83,6 +83,94 @@ function tmp(): string {
 
 const text = (i: number) => (i % 5 === 0 ? `short ${i}` : `message ${i} `.padEnd(900, "m"));
 
+it("summarizes four originals together after restart, retry and rebuild, then uses only their summary", async () => {
+  const dir = tmp();
+  let chat = Chat.open(dir);
+  const padding = "🚌".repeat(200);
+  const records = [
+    `$ ${padding} check A ${padding}`, `${padding} missing field A ${padding}\nexit 0`,
+    `$ ${padding} check B ${padding}`, `${padding} passed B ${padding}\nexit 0`,
+  ];
+  records.forEach((s, i) => chat.append(i % 2 ? "echo" : "tool", s, "2026-12-12"));
+  for (const [i, line] of chat.viewLines().entries()) {
+    assert.ok(line.includes(`[recall ${i}]`));
+    assert.ok(!line.includes("�"));
+  }
+  const first = chat.take()!;
+  assert.deepEqual(first.ref, [2, 0]);
+  assert.equal(chat.take(), undefined);
+  await chat.close();
+  chat = Chat.open(dir);
+  const resumed = chat.take()!;
+  assert.equal(resumed.prompt, first.prompt);
+  chat.fail(resumed.ref);
+  chat.retryFailed();
+  const retry = chat.take()!;
+  assert.equal(retry.prompt, first.prompt);
+  const input = retry.prompt.split("<input>\n")[1];
+  for (const [i, s] of records.entries()) {
+    assert.ok(input.includes(s));
+    assert.equal(chat.zoom(i, 1), `${i % 2 ? "echo" : "tool"}: ${s}`);
+  }
+  chat.done(retry.ref, "first summary");
+  await chat.rebuild(2);
+  const rebuilt = chat.take()!;
+  assert.equal(rebuilt.prompt.split("<input>\n")[1], input);
+  chat.done(rebuilt.ref, "revised summary");
+  for (let i = 0; i < 4; i++) chat.append("user", "x".repeat(120), "2026-12-12");
+  const next = chat.take()!;
+  assert.deepEqual(next.ref, [3, 0]);
+  assert.match(next.prompt, /revised summary/);
+  assert.ok(!next.prompt.includes("missing field A"));
+  await chat.close();
+});
+
+it("rebuilding a pre-upgrade pair replaces the old summary before merging it with its neighbor", async () => {
+  const dir = tmp();
+  const chat = Chat.open(dir);
+  const command = "$ " + "x".repeat(800);
+  chat.append("user", "run this", "2026-12-12");
+  chat.append("tool", command, "2026-12-12");
+  await chat.close();
+  const tree = path.join(dir, "tree");
+  const old = ["user: run this", "old summary"].map((text, i) => JSON.stringify({ l: 0, i, text, size: bytes(text) }));
+  fs.writeFileSync(path.join(tree, fs.readdirSync(tree)[0]), old.join("\n") + "\n");
+
+  const reopened = Chat.open(dir);
+  assert.match(reopened.line([1, 0]), /old summary/);
+  await reopened.rebuild(0);
+  reopened.append("echo", "ok\nexit 0", "2026-12-12");
+  reopened.append("unii", "finished", "2026-12-12");
+  const job = reopened.take();
+  assert.ok(job && job.prompt.includes(command));
+  assert.ok(!job.prompt.includes("old summary"));
+  await reopened.close();
+});
+
+it("leaves failures, oversized output, other tools and conversation text on their own summary path", async () => {
+  const chat = Chat.open(tmp());
+  const padding = "x".repeat(700);
+  const output = (size: number) => "o".repeat(size - bytes("echo: \nexit 0")) + "\nexit 0";
+  const rows = [
+    ["tool", "$ check"], ["echo", output(7500)],
+    ["tool", "$ check"], ["echo", output(7501)],
+    ["tool", "$ test"], ["echo", `${padding}\nexit 0\nexit 1`],
+    ["tool", "read " + padding], ["echo", `${padding}\nexit 0`],
+    ["user", "$ " + padding], ["unii", padding],
+  ] as const;
+  for (const [kind, body] of rows) chat.append(kind, body, "2026-12-12");
+  const leaves: number[] = [];
+  drive(chat, (prompt, [level, id]) => {
+    if (level === 0) {
+      leaves.push(id);
+      assert.ok(prompt.includes(rows[id][1]));
+    }
+  });
+  assert.deepEqual(leaves, [3, 5, 6, 7, 8, 9]);
+  assert.ok(chat.idle());
+  await chat.close();
+});
+
 it("view stays in the sawtooth, covers the chat, and compactions only see built lines before their node", async () => {
   const dir = tmp();
   const chat = Chat.open(dir);

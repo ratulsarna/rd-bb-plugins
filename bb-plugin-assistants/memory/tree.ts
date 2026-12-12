@@ -15,6 +15,9 @@ const CVIEW_HI = 32_000;
 const CVIEW_LO = 16_000;
 /** Longest text of one stored message, in characters. */
 export const CLIP = 30_000;
+// Two previews fit on one line. Two such pairs go to the model together.
+const PREVIEW_BYTES = Math.floor((LINE - 1) / 2);
+const GROUP_RECORD_BYTES = 7_500;
 const PENDING = "(not summarized yet: zoom it)";
 
 export const KINDS = ["user", "unii", "tool", "echo", "work", "note"] as const;
@@ -23,7 +26,7 @@ export type Kind = (typeof KINDS)[number];
 export type Msg = { i: number; kind: Kind; text: string; size: number; date: string; src?: string };
 /** A position in a source stream, such as an entry of a conversation or a line of a file; `n` counts its records. */
 export type Source = { stream: string; at: number; n: number };
-export type Node = { l: number; i: number; text: string; size: number };
+export type Node = { l: number; i: number; text: string; size: number; preview?: true };
 /** node(l, i): the 2^l messages from i·2^l on. */
 export type Ref = [l: number, i: number];
 type View = { refs: Ref[]; shrinking: boolean };
@@ -348,10 +351,27 @@ export class Chat {
     else this.sources.set(stream, { at: Number(at), records: 1 });
   }
 
-  /** A message that fits is its own node, word for word; a longer one waits for a compaction. */
+  private localLine(m: Msg): Pick<Node, "text" | "preview"> | undefined {
+    const text = `${m.kind}: ${m.text}`;
+    const size = bytes(text);
+    if (size <= PREVIEW_BYTES) return { text };
+    const command = m.kind === "echo" && m.text.endsWith("\nexit 0") ? this.msgs[m.i - 1] : m;
+    if (size > GROUP_RECORD_BYTES || command?.kind !== "tool" || !command.text.startsWith("$ "))
+      return size <= LINE ? { text } : undefined;
+
+    const marker = ` …[recall ${m.i}]… `;
+    const edge = Math.floor((PREVIEW_BYTES - bytes(marker)) / 2);
+    const buf = Buffer.from(text);
+    // A cut in the middle of a UTF-8 character must move inward on both ends.
+    let head = edge, tail = size - edge;
+    while ((buf[head] & 0xc0) === 0x80) head--;
+    while ((buf[tail] & 0xc0) === 0x80) tail++;
+    return { text: buf.toString("utf8", 0, head) + marker + buf.toString("utf8", tail), preview: true };
+  }
+
   private place(m: Msg): void {
-    const own = `${m.kind}: ${m.text}`;
-    if (bytes(own) <= LINE) this.addNode([0, m.i], own);
+    const line = this.localLine(m);
+    if (line) this.addNode([0, m.i], line.text, line.preview);
     else this.unbuilt.push(m.i);
   }
 
@@ -484,6 +504,10 @@ export class Chat {
     return this.unbuilt.length;
   }
 
+  get queuedMerges(): number {
+    return this.merges.length;
+  }
+
   /** Lines a rebuild has yet to summarize again. */
   get redoing(): number {
     return this.redo.size;
@@ -506,8 +530,8 @@ export class Chat {
     }
   }
 
-  private addNode(r: Ref, text: string): void {
-    const n: Node = { l: r[0], i: r[1], text, size: bytes(text) };
+  private addNode(r: Ref, text: string, preview?: true): void {
+    const n: Node = { l: r[0], i: r[1], text, size: bytes(text), preview };
     this.queue("tree", path.join(this.dir, "tree", `${today()}.jsonl`), n);
     this.nodes.set(key(r), n);
     if (r[0] === 0) {
@@ -528,8 +552,11 @@ export class Chat {
     const parent: Ref = [l + 1, a[1] / 2];
     if (!this.built(a) || !this.built(b) || this.redo.has(key(a)) || this.redo.has(key(b))) return;
     if (this.built(parent) && !this.redo.has(key(parent))) return;
-    const joined = `${this.nodes.get(key(a))!.text}\n${this.nodes.get(key(b))!.text}`;
-    if (bytes(joined) <= LINE) this.addNode(parent, joined);
+    const left = this.nodes.get(key(a))!;
+    const right = this.nodes.get(key(b))!;
+    const preview = left.preview || right.preview;
+    if (left.size + 1 + right.size <= LINE && (!preview || l === 0))
+      this.addNode(parent, `${left.text}\n${right.text}`, preview);
     else this.queueMerge(parent);
   }
 
@@ -616,18 +643,16 @@ export class Chat {
       this.claimed.delete(key(r));
     }
     const affected = [...this.nodes.values()].filter((n) => end([n.l, n.i]) > from).sort((x, y) => x.l - y.l);
-    const verbatim: Msg[] = [];
+    const local: Array<{ i: number; text: string; preview?: true }> = [];
     for (const n of affected) {
-      const m = this.msgs[n.i];
-      if (n.l === 0 && bytes(`${m.kind}: ${m.text}`) <= LINE) verbatim.push(m);
-      else this.redo.add(key([n.l, n.i]));
+      const line = n.l === 0 && this.localLine(this.msgs[n.i]);
+      if (line) local.push({ i: n.i, ...line });
+      if (!line || line.text !== n.text || line.preview !== n.preview) this.redo.add(key([n.l, n.i]));
     }
     this.redoLeaves = [...this.redo].filter((k) => k.startsWith("0:")).map((k) => Number(k.slice(2))).sort((a, b) => a - b);
-    // A message that is its own line is rewritten as is, which builds its parent once its sibling is new too.
-    for (const m of verbatim) {
-      const own = `${m.kind}: ${m.text}`;
-      if (this.nodes.get(key([0, m.i]))!.text === own) this.climb([0, m.i]);
-      else this.addNode([0, m.i], own);
+    for (const { i, text, preview } of local) {
+      if (this.redo.has(key([0, i]))) this.addNode([0, i], text, preview);
+      else this.climb([0, i]);
     }
     this.pending.view = true;
     await this.flush();
@@ -655,6 +680,15 @@ export class Chat {
     });
     this.committing = step.catch(() => {});
     return step;
+  }
+
+  /** Expand only the previews being summarized, never the surrounding context or later merges. */
+  private mergeText(r: Ref): string {
+    const node = this.nodes.get(key(r))!;
+    if (!node.preview) return node.text.replace(/\n/g, " ");
+    const i = start(r);
+    if (r[0] === 0) return this.zoom(i, 1);
+    return `${this.mergeText([0, i])}\n${this.mergeText([0, i + 1])}`;
   }
 
   /**
@@ -691,8 +725,8 @@ ${ruler}
 <chat> may hold their messages, ${s} to ${e - 1}, in more detail: take details
 of them from there too.
 <input>
-${this.line(a)}
-${this.line(b)}
+${label(a)}|${this.mergeText(a)}
+${label(b)}|${this.mergeText(b)}
 </input>`;
     }
     return `<chat>\n${lines.map((x) => x + "\n").join("")}</chat>\n${task}`;
