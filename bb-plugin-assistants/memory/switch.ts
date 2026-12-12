@@ -87,7 +87,7 @@ export function createMemorySwitch(bb: BbPluginApi, memory: MemoryService) {
     try {
       await sourceReady(source);
       const children = await helpers(old);
-      const snapshot = await memory.snapshot(identity, old);
+      const snapshot = await memory.snapshot(identity, old, "switch");
       const count = memory.chat(identity).T;
       // Queue only the read-only check. The actual draft stays out of the new chat until memory works.
       const { input, sendAt, ...execution } = options;

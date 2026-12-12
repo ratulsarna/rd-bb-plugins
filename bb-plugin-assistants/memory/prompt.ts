@@ -4,6 +4,7 @@
 // "unii" stays as the kind of the agent's own messages, as in tree.ts.
 
 import { MEMORY_VIEW } from "./history";
+import { bytes, type Chat, VIEW_HI } from "./tree";
 
 export const CODEX_MEMORY = `At the start of this chat and after every compaction or clear, before any other work, load your memory. A compaction summary is never a substitute, even if it says you already loaded memory.
 Run exactly \`"$BB_CLI" ${MEMORY_VIEW}\` in your assistant home as a standalone command. Use a large output limit (140000 tokens for both exec_command and its wrapper) and read the full result through </chat>. If the output is truncated, read the missing parts. If memory is empty or fails to load, tell the user before continuing. On ordinary follow-ups with the full snapshot still in context, keep using it.`;
@@ -16,7 +17,7 @@ const KINDS = `Each message has a kind:
 - work: a message from another agent, bb or a script, starting "[...]"
 - note: memories from before this chat`;
 
-const view = (agent: string) => `The view is the whole chat between ${agent} and the user, oldest first, inside
+const view = (agent: string) => `The view shows messages between ${agent} and the user, oldest first, inside
 <chat> tags, as one-line summaries:
 
   id+n|text   the n messages from id on, summarized (newlines as spaces)
@@ -89,23 +90,29 @@ Two commands open it, run through bash:
   in the zone the answer names (often UTC). Convert to the user's own time zone
   before you tell them a time.
 
-To zoom a line is to recall it.
+To zoom a line is to recall it.`;
 
-The view is your memory, and its latest word on a thing is the truth, unless
+const COMPLETE = `The view is your memory, and its latest word on a thing is the truth, unless
 a newer message in this session says otherwise. Whenever
 you need any information from before this session, first find its latest
 mention in the view and recall until you have it whole, before any other
 source, and before you act, guess or ask. Summaries keep little of tool output,
 so say in your reply what you learned that will matter later.`;
 
-/** What a memory-on assistant reads at every session start: the rules and the view, without a carry-on. */
-export function snapshot(viewLines: string[], { threadId, messages, at }: { threadId: string; messages: number; at: string }): string {
-  return `${RULES}
+const PARTIAL = `Partial memory. The full recap is too large while summaries catch up.
+The newest messages are at the end. A gap marks omitted message IDs. An excerpt
+shows only part of a long line. A missing message may change an older decision.
+Check the original with \`bb assistants recall <id> 1\` before relying on it.
+If a gap matters and you cannot verify the answer, tell the user what is missing.`;
 
-This snapshot of thread ${threadId} was made ${at} and covers its first
-${messages} messages. It replaces any earlier snapshot.
-
-<chat>
-${viewLines.map((line) => `${line}\n`).join("")}</chat>
-`;
+export function snapshot(chat: Chat, threadId: string, partial: boolean): string {
+  const stamp = `thread ${threadId} was made ${new Date().toISOString()}`;
+  const header = partial
+    ? `${PARTIAL}\n\nThis partial snapshot of ${stamp}. The log holds ${chat.T} messages.`
+    : `${COMPLETE}\n\nThis snapshot of ${stamp} and covers its first
+${chat.T} messages. It replaces any earlier snapshot.`;
+  const opening = `${RULES}\n\n${header}\n\n<chat>\n`;
+  const closing = "</chat>\n";
+  const lines = partial ? chat.partialView(VIEW_HI - bytes(opening) - bytes(closing)) : chat.viewLines();
+  return opening + lines.map((line) => `${line}\n`).join("") + closing;
 }

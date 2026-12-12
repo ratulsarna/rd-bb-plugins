@@ -9,7 +9,7 @@ import { isScriptMessage, zonedDate } from "./history";
 export const LINE = 512;
 /** Summaries in flight at once. The gist uses 8 for a cloud API. */
 export const DEFAULT_POOL = 8;
-const VIEW_HI = 128_000;
+export const VIEW_HI = 128_000;
 const VIEW_LO = 64_000;
 const CVIEW_HI = 32_000;
 const CVIEW_LO = 16_000;
@@ -427,6 +427,41 @@ export class Chat {
 
   viewLines(): string[] {
     return this.view.refs.map((r) => this.line(r));
+  }
+
+  private excerpt(r: Ref): string {
+    // When a long message has no summary yet, show both ends so the reader can identify it for recall.
+    const text = this.nodes.get(key(r))?.text ?? (r[0] === 0 ? this.zoom(r[1], 1) : PENDING);
+    const chars = Array.from(text.replace(/[\r\n]/g, " "));
+    const edge = 256;
+    const body = chars.length <= 2 * edge
+      ? chars.join("")
+      : `${chars.slice(0, edge).join("")} …[excerpt, zoom for more]… ${chars.slice(-edge).join("")}`;
+    return `${label(r)}|${body}`;
+  }
+
+  /** A gap or an excerpt must never enter the saved view or the summarizer's input. */
+  partialView(budget: number): string[] {
+    const { refs } = this.view;
+    const gap = (first: number, last: number) => `[Gap — messages ${first} through ${last} omitted from this view]`;
+    let left = budget - bytes(gap(this.T, this.T)) - 1;
+    const older: string[] = [];
+    const recent: string[] = [];
+    const take = (r: Ref, into: string[], limit: number) => {
+      const line = this.excerpt(r);
+      const size = bytes(line) + 1;
+      if (size > limit) return false;
+      into.push(line);
+      left -= size;
+      return true;
+    };
+    const reserved = Math.ceil(left / 2);
+    let i = 0;
+    let j = refs.length;
+    while (i < j && take(refs[i], older, left - reserved)) i++;
+    while (i < j && take(refs[j - 1], recent, left)) j--;
+    if (i < j) older.push(gap(start(refs[i]), end(refs[j - 1]) - 1));
+    return older.concat(recent.reverse());
   }
 
   viewBytes(): { view: number; cview: number; lines: number; shrinking: boolean } {

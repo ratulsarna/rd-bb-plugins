@@ -88,8 +88,16 @@ a second project named `Assistants` is not hidden by capitalization.
 Memory gives a Claude Code or Codex assistant a conversation that never ends. It is
 off until you turn it on for that assistant. It follows Victor Taelin's
 OptChat design: every message is logged word for word, a tree of one-line
-summaries is built over the log, and every session starts with a 64-128 KB
-view of the whole chat.
+summaries is built over the log, and each session reads a recap.
+
+When summaries fall behind and the recap exceeds 128,000 bytes, the
+assistant gets a partial recap with older summaries and recent messages.
+A gap shows the exact range of omitted message IDs. Long lines can show
+an excerpt from each end. The assistant can still read individual messages
+with `bb assistants recall <id> 1`. The saved log and summary tree stay
+intact. The next read that fits returns the normal recap automatically.
+If you try to switch models during this time, the plugin asks you to try
+again once the full recap fits.
 
 On Codex, bb gives only the main chat an instruction to run
 `"$BB_CLI" assistants memory view --home "$PWD"` at startup, after a clear
@@ -175,9 +183,9 @@ Settings: `summaryRunner` (`claude` or `pi`),
 `summaryTarget` (512 bytes asked per line; 512 stays the limit),
 `timeZone` (the IANA zone a summary call is told each message's send time
 in; the bb server's by default) and
-`summariesPaused` (starts no new summary call; logging and recall go on; a
-session start refuses a view that grew past 128 KB meanwhile). `memory status` shows the
-runner, model and pool, and why summaries are not running.
+`summariesPaused` (pauses new summaries while logging and recall continue).
+`memory status` shows the runner, model, pool size, any reason summaries
+are blocked and the size of a partial recap when applicable.
 
 Warnings (summaries that keep failing, a failed memory write, a main chat
 archived by hand) show as a `!` on the assistant's Bots row and in

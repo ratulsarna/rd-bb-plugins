@@ -12,12 +12,10 @@ import { snapshot } from "./prompt";
 import { type EventRow, LOGGED_TYPES, recordsOf, spokenDate } from "./history";
 import { dirName, identities, KEPT_WARNINGS, type MemoryState, readState, writeState } from "./state";
 import { Summarizer, type SummaryRunner } from "./summarize";
-import { Chat, KINDS } from "./tree";
+import { bytes, Chat, KINDS, VIEW_HI } from "./tree";
 
 /** Realtime channel the Bots section re-reads memory warnings on. */
 export const MEMORY_CHANNEL = "assistant-memory";
-/** The view's sawtooth top: a session starts with at most this much memory. */
-const VIEW_READY = 128_000;
 const PAGE = 100;
 
 export type MemorySettings = {
@@ -436,14 +434,15 @@ export class MemoryService {
   }
 
   /** The memory snapshot `threadId` reads at a session start, after logging what it has already said. */
-  async snapshot(identity: string, threadId: string): Promise<string> {
+  async snapshot(identity: string, threadId: string, purpose: "session" | "switch" = "session"): Promise<string> {
     await this.catchUp(identity, threadId);
     const chat = this.existing(identity);
     chat.saw();
-    // Merges wait on summaries, so a stalled summarizer leaves a view too big to read in one go.
     const { view } = chat.viewBytes();
-    if (view > VIEW_READY) throw new Error(`memory view is ${view} bytes, over ${VIEW_READY}: ${this.notReady(identity)}`);
-    return snapshot(chat.viewLines(), { threadId, messages: chat.T, at: new Date().toISOString() });
+    const partial = view > VIEW_HI;
+    if (partial && purpose === "switch")
+      throw new Error(`Switching needs a full recap. Memory is ${view} bytes, over ${VIEW_HI}. ${this.notReady(identity)}`);
+    return snapshot(chat, threadId, partial);
   }
 
   date(identity: string, id: number): string {
@@ -460,6 +459,7 @@ export class MemoryService {
       `main: ${s.main ?? "-"}`,
       `messages: ${chat.T}`,
       `view: ${lines} lines, ${view} bytes`,
+      ...(view > VIEW_HI && s.main ? [`Partial recap: ${bytes(snapshot(chat, s.main, true))} bytes. Use recall for omitted messages.`] : []),
       `unsummarized: ${chat.unsummarized}, in flight: ${chat.inFlight}, failed: ${chat.failures}`,
       ...(chat.redoing ? [`rebuilding: ${chat.redoing} lines left`] : []),
       `summaries: ${this.summarizer.runner} ${this.summarizer.model}, ${this.summarizer.pool} at once`,

@@ -1,17 +1,7 @@
-import type { spawn } from "node:child_process";
-import { EventEmitter } from "node:events";
 import { makePluginAgentConfigurationContext } from "@get-bb/plugin-sdk/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import plugin from "../server";
 import { IDENTITY, settle, world } from "./world";
-
-/** `claude -p` that never answers, until killed: summaries stall. */
-const hanging = (() => {
-  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() }) as any;
-  child.stdin = Object.assign(new EventEmitter(), { end: () => {} });
-  child.kill = () => setImmediate(() => child.emit("close", null, "SIGKILL"));
-  return child;
-}) as unknown as typeof spawn;
 
 const worlds: Array<ReturnType<typeof world>> = [];
 afterEach(async () => {
@@ -86,12 +76,55 @@ describe("bb assistants memory view", () => {
     expect(await view("thr_main", "/home/someone/Developer/repo")).toMatchObject({ exitCode: 0, stdout: "" });
   });
 
-  it("refuses a snapshot too big to read while summaries are stalled", async () => {
+  it("marks the exact missing range, preserves recall and returns to a complete view after a backlog", async () => {
     const w = world();
     worlds.push(w);
-    const svc = w.service({}, hanging);
+    const svc = w.service();
+    svc.configure({ ...svc.settings, summariesPaused: true });
     await svc.on("thr_main");
-    for (let i = 0; i < 600; i++) w.say("thr_main", `${i} ${"x".repeat(300)}`);
-    await expect(svc.snapshot(IDENTITY, "thr_main")).rejects.toThrow(/over 128000/);
+    const chat = svc.chat(IDENTITY);
+    const finishSummaries = () => {
+      for (let job = chat.take(); job; job = chat.take()) chat.done(job.ref, "older decision ".padEnd(320, "x"));
+    };
+    for (let i = 0; i < 430; i++) w.say("thr_main", `old ${i}`.padEnd(320, "x"));
+    await svc.catchUp(IDENTITY, "thr_main");
+    finishSummaries();
+    await svc.snapshot(IDENTITY, "thr_main");
+    const old = chat.viewLines()[0];
+    expect(old).toContain("older decision");
+    for (let i = 430; i < 1050; i++) w.say("thr_main", `message ${i} ${"🌱".repeat(110)}`);
+    const long = `latest request\n${"🚌".repeat(8000)}\nkeep the deadline`;
+    w.say("thr_main", long);
+    const partial = await svc.snapshot(IDENTITY, "thr_main");
+    expect(Buffer.byteLength(partial)).toBeLessThanOrEqual(128_000);
+    expect(partial).toContain("Partial memory");
+    expect(partial).not.toContain("covers its first");
+    expect(partial).toContain(old);
+    expect(partial).toMatch(/1050\+1\|user: latest request .*excerpt.*keep the deadline\n<\/chat>\n$/);
+    expect(partial).not.toContain("�");
+    let next = 0;
+    let end = -1;
+    for (const line of partial.split("<chat>\n").at(-1)!.split("</chat>")[0].trimEnd().split("\n")) {
+      const gap = /^\[Gap — messages (\d+) through (\d+) omitted/.exec(line);
+      if (gap) {
+        expect(Number(gap[1])).toBe(next);
+        end = Number(gap[2]);
+        expect(end).toBeGreaterThan(next);
+        next = end + 1;
+      } else {
+        const [, id, count] = /^(\d+)\+(\d+)\|/.exec(line)!.map(Number);
+        expect(id).toBe(next);
+        next += count;
+      }
+    }
+    expect(next).toBe(1051);
+    expect(end).toBeGreaterThan(430);
+    expect(svc.recall(IDENTITY, end, 1)).toBe(`user: message ${end} ${"🌱".repeat(110)}`);
+    expect(svc.recall(IDENTITY, 1050, 1)).toBe(`user: ${long}`);
+    finishSummaries();
+    const complete = await svc.snapshot(IDENTITY, "thr_main");
+    expect(complete).toContain("1051 messages. It replaces any earlier snapshot.");
+    expect(complete).not.toMatch(/Partial memory|\[Gap|excerpt/);
+    expect(svc.recall(IDENTITY, 1050, 1)).toBe(`user: ${long}`);
   });
 });

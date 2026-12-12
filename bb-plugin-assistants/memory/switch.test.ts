@@ -109,6 +109,16 @@ it.each(["missing proof", "new message", "lost move reply", "after reparenting"]
   expect(w.harness.sdk.callsTo("threads.send")).toHaveLength(0);
 });
 
+it("allows a partial session read but refuses to transfer the chat on that evidence", async () => {
+  const { w, view, replace } = await setup();
+  await w.harness.behavior.setSettings({ summariesPaused: true });
+  for (let i = 0; i < 350; i++) w.say("thr_main", `entry ${i}`.padEnd(400, "x"));
+  expect(await view("thr_main")).toContain("Partial memory");
+  await expect(replace()).rejects.toThrow(/full recap/);
+  expect(w.harness.sdk.callsTo("threads.spawn")).toHaveLength(0);
+  expect(await view("thr_main")).toContain("the very first message");
+});
+
 it("prevents concurrent replacements and rejects a stale dialog after the switch", async () => {
   const { w, swaps, replace } = await setup();
   swaps.duringCheck = async () => { await expect(replace()).rejects.toThrow(/already switching/); };

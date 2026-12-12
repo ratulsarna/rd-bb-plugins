@@ -285,7 +285,7 @@ export default function plugin(bb: BbPluginApi) {
     summariesPaused: {
       type: "boolean",
       label: "Memory: pause summaries",
-      description: "Start no new summary calls; those running finish. Logging and recall go on; a session start refuses a view grown too big meanwhile.",
+      description: "Let running summaries finish and pause new ones. Logging and recall continue. If the recap grows too large, sessions get older summaries and recent messages with gaps marked.",
       default: false,
     },
   });
