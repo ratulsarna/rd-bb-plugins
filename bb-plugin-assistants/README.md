@@ -83,6 +83,29 @@ Assistant titles, identity-based subtitles and ordering stay shared across
 machines. Bots uses the first project whose lowercase name is `assistants`;
 a second project named `Assistants` is not hidden by capitalization.
 
+## Short Oracle reports
+
+Set `shortOracleReports` to a comma-separated list of assistant home
+names. It defaults to empty. Only a direct child titled
+`<home> Oracle YYYY-MM-DD` of the current memory-enabled main chat
+receives the instructions. The home match ignores case. Forks and
+side chats are excluded. A running Oracle may need to resume its
+provider session to pick up a settings change.
+
+Keep parent notifications on `auto`. The Oracle aims for 400 characters
+for routine replies, preserving each decision and next action. It gives
+blockers, failures, questions and approval requests in full. This is
+guidance to the Oracle. The plugin never intercepts or clips messages.
+
+For longer supporting evidence, the Oracle posts one progress message
+starting with `Full review` on its own line, then immediately runs
+`bb assistants report-link`. The command returns a link to that exact
+message in the calling thread. A new request, another tool result or
+a missing review makes the command fail so the Oracle can give the full
+answer instead. Read the linked reply with
+`bb thread log <child-id> --message <seq>`, even after later replies.
+The original review lives in the child thread. Keep that history.
+
 ## Memory
 
 Memory gives a Claude Code or Codex assistant a conversation that never ends. It is

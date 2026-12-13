@@ -3,12 +3,14 @@
 // and memory. The inbox board under Bots (settles, snoozes, pins, projects)
 // comes from inbox-core and shares this plugin's database below.
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { INBOX_MIGRATIONS, registerInbox } from "inbox-core/server";
 // Relative on purpose: a path install loads server.ts directly, where the
 // bundler's "@/" alias does not exist.
 import { ASSISTANTS_PROJECT_NAME, createIdentityResolver, isPipelineCardThread } from "./lib/assistant-identity";
+import { ORACLE_REPORT, reportLink } from "./lib/oracle-report";
 import {
   assistantConversationContext,
   assistantDestinationSchema,
@@ -240,13 +242,26 @@ export default function plugin(bb: BbPluginApi) {
   const memory = new MemoryService(bb, path.join(path.dirname(db.name), "memory"));
   bb.onDispose(() => memory.dispose());
   const switches = createMemorySwitch(bb, memory);
+  let shortReports = new Set<string>();
   bb.agents.configure(({ provider, project, thread, origin }) => {
-    const main = provider.id === "codex" && project.name.toLowerCase() === ASSISTANTS_PROJECT_NAME &&
-      !thread.parentThreadId && origin.pluginId !== "side-chat" &&
-      (switches.previews.has(thread.id) || memory.rows().some((row) => row.main === thread.id));
-    return { tools: [], skills: [], instructions: main ? CODEX_MEMORY : undefined };
+    const empty = { tools: [], skills: [] };
+    if (project.name.toLowerCase() !== ASSISTANTS_PROJECT_NAME || origin.pluginId === "side-chat") return empty;
+    if (thread.parentThreadId) {
+      const home = thread.title?.match(/^(.+) Oracle \d{4}-\d{2}-\d{2}$/)?.[1].toLowerCase();
+      if (!home || !shortReports.has(home) || origin.kind === "fork") return empty;
+      const owner = memory.rows().find((row) => row.main === thread.parentThreadId);
+      return owner?.identity === `${project.id}:${home}` ? { ...empty, instructions: ORACLE_REPORT } : empty;
+    }
+    const main = provider.id === "codex" && (switches.previews.has(thread.id) || memory.rows().some((row) => row.main === thread.id));
+    return main ? { ...empty, instructions: CODEX_MEMORY } : empty;
   });
-  const memorySettings = bb.settings.define({
+  const settings = bb.settings.define({
+    shortOracleReports: {
+      type: "string",
+      label: "Short Oracle reports",
+      description: "Comma-separated assistant home names whose daily Oracle should link to detailed reviews. Empty disables this.",
+      default: "",
+    },
     summaryRunner: {
       type: "select",
       label: "Memory: summary runner",
@@ -289,11 +304,16 @@ export default function plugin(bb: BbPluginApi) {
       default: false,
     },
   });
-  memorySettings.onChange((next) => memory.configure(next));
-  void memorySettings
+  const configure = ({ shortOracleReports, ...values }: Awaited<ReturnType<typeof settings.get>>) => {
+    shortReports = new Set(shortOracleReports.toLowerCase().split(",").map((name) => name.trim()).filter(Boolean));
+    // Reconfiguring the summarizer also retries failed requests.
+    if (!isDeepStrictEqual(values, memory.settings)) memory.configure(values);
+  };
+  settings.onChange(configure);
+  void settings
     .get()
     .then((values) => {
-      memory.configure(values);
+      configure(values);
       return memory.start();
     })
     .catch((error) => bb.log.warn(`memory start: ${error instanceof Error ? error.message : String(error)}`));
@@ -336,6 +356,7 @@ export default function plugin(bb: BbPluginApi) {
   };
 
   const USAGE = {
+    "report-link": "usage: bb assistants report-link",
     subtitle: "usage: bb assistants subtitle <thread-id> [text… | --clear]",
     memory: "usage: bb assistants memory on|off|status <thread-id> [--clear] | rebuild <thread-id> <from-message-id> | view --home <dir>",
     recall: "usage: bb assistants recall <id> [n] [--assistant <thread-id>]",
@@ -419,11 +440,15 @@ export default function plugin(bb: BbPluginApi) {
       { name: "date", summary: "The date and time of a message in this assistant's memory", usage: USAGE.date },
       { name: "import", summary: "Seed an assistant's memory with past threads or a JSONL file, before memory is on", usage: USAGE.import },
       { name: "refresh", summary: "Put a memory-on assistant, or all of them, on the current instructions: stop, then compact", usage: USAGE.refresh },
+      { name: "report-link", summary: "Link to the full review just posted in this thread", usage: USAGE["report-link"] },
     ],
     run: async (argv, ctx) => {
       const [command, ...args] = argv;
       try {
         switch (command) {
+          case "report-link":
+            if (!ctx?.threadId || args.length) break;
+            return { exitCode: 0, stdout: `${await reportLink(bb, ctx.threadId)}\n` };
           case "subtitle":
             if (!args[0]) break;
             return await subtitleCommand(args[0], args.slice(1));
