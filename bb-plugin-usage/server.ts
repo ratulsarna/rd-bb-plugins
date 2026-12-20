@@ -2,7 +2,8 @@ import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { CARD_ORDER_CHANNEL, MAX_CARD_ORDER } from "./lib/card-order";
 import { createClaudeCredentialRecovery } from "./lib/claude-recovery";
-import { createUsageService } from "./lib/usage";
+import { fetchOpenCodeGoUsage } from "./lib/opencode-go";
+import { createUsageService, PROVIDER_NAMES, type ProviderId } from "./lib/usage";
 import { fetchFleetUsage } from "./lib/fleet-usage";
 import { fetchZaiUsage } from "./lib/zai";
 
@@ -36,23 +37,23 @@ const providerFields = {
   windows: z.array(windowSchema),
 };
 
+function providerSchema<Id extends ProviderId>(id: Id) {
+  return z.object({
+    id: z.literal(id),
+    name: z.literal(PROVIDER_NAMES[id]),
+    ...providerFields,
+  }).strict();
+}
+
 const usageOutputSchema = z
   .object({
     fetchedAt: z.string().datetime(),
     providers: z
       .object({
-        codex: z
-          .object({
-            id: z.literal("codex"),
-            name: z.literal("Codex"),
-            ...providerFields,
-          })
-          .strict(),
+        codex: providerSchema("codex"),
         claudeCode: z.array(
-          z
-            .object({
-              id: z.literal("claudeCode"),
-              name: z.literal("Claude Code"),
+          providerSchema("claudeCode")
+            .extend({
               accountId: z.string(),
               machines: z.array(
                 z
@@ -63,17 +64,10 @@ const usageOutputSchema = z
                   })
                   .strict(),
               ),
-              ...providerFields,
-            })
-            .strict(),
+            }),
         ),
-        zai: z
-          .object({
-            id: z.literal("zai"),
-            name: z.literal("Z.ai"),
-            ...providerFields,
-          })
-          .strict(),
+        zai: providerSchema("zai"),
+        openCodeGo: providerSchema("openCodeGo"),
       })
       .strict(),
   })
@@ -106,9 +100,8 @@ export default function plugin(bb: BbPluginApi) {
   });
   const claudeRecovery = createClaudeCredentialRecovery();
   const usage = createUsageService({
-    // bb has no Z.ai usage API, so the plugin asks Z.ai directly.
     fetchUsage: async () => {
-      const [limits, zai] = await Promise.all([
+      const [limits, zai, openCodeGo] = await Promise.all([
         fetchFleetUsage({
           listHosts: () => bb.sdk.hosts.list(),
           getPrimaryHostId: async () =>
@@ -120,8 +113,9 @@ export default function plugin(bb: BbPluginApi) {
             ) ?? null,
         }),
         settings.get().then(({ zaiApiKey }) => fetchZaiUsage(zaiApiKey)),
+        fetchOpenCodeGoUsage(),
       ]);
-      return { ...limits, providers: { ...limits.providers, zai } };
+      return { ...limits, providers: { ...limits.providers, zai, openCodeGo } };
     },
     recoverClaudeCredentials: claudeRecovery.recover,
     publishUsageUpdated: ({ fetchedAt }) => {

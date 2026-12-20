@@ -1,7 +1,7 @@
+import { fetchQuota } from "./fetch-quota";
 import type { RawUsageProvider, RawUsageWindow } from "./usage";
 
 export const ZAI_QUOTA_URL = "https://api.z.ai/api/monitor/usage/quota/limit";
-export const ZAI_REQUEST_TIMEOUT_MS = 15_000;
 
 // Z.ai counts a limit's window in `number` units of `unit`.
 const UNIT_MINUTES: Record<number, number> = { 1: 1440, 3: 60, 5: 1, 6: 10080 };
@@ -136,24 +136,13 @@ export function normalizeZaiQuota(body: unknown, nowMs: number): RawUsageProvide
   };
 }
 
-export async function fetchZaiUsage(
+export function fetchZaiUsage(
   apiKey: string | undefined,
   fetchImpl: typeof fetch = fetch,
   clock: () => Date = () => new Date(),
 ): Promise<RawUsageProvider> {
-  if (!apiKey?.trim()) return { status: "unauthenticated" };
-  try {
-    const response = await fetchImpl(ZAI_QUOTA_URL, {
-      headers: { Authorization: `Bearer ${apiKey.trim()}`, Accept: "application/json" },
-      signal: AbortSignal.timeout(ZAI_REQUEST_TIMEOUT_MS),
-    });
-    if (response.status === 401 || response.status === 403) return { status: "unauthenticated" };
-    if (!response.ok) return { status: "error" };
-    const body: unknown = await response.json();
+  return fetchQuota(ZAI_QUOTA_URL, apiKey, (body) => {
     const rejected = classifyZaiEnvelope(body);
-    if (rejected) return { status: rejected };
-    return normalizeZaiQuota(body, clock().getTime());
-  } catch {
-    return { status: "error" };
-  }
+    return rejected ? { status: rejected } : normalizeZaiQuota(body, clock().getTime());
+  }, fetchImpl);
 }

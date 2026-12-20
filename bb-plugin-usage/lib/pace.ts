@@ -1,4 +1,4 @@
-export type ProviderId = "codex" | "claudeCode" | "zai";
+import type { ProviderId } from "./usage";
 
 export type Clock = () => Date;
 

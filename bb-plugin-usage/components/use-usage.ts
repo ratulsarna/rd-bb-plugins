@@ -14,6 +14,7 @@ export type ClaudeAccount = UsageData["providers"]["claudeCode"][number];
 export type ProviderUsage =
   | UsageData["providers"]["codex"]
   | UsageData["providers"]["zai"]
+  | UsageData["providers"]["openCodeGo"]
   | ClaudeAccount;
 export type UsageWindow = ProviderUsage["windows"][number];
 

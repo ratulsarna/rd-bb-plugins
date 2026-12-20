@@ -1,3 +1,5 @@
+import type { ProviderId } from "./usage";
+
 /** Realtime channel every open panel re-reads the order on. */
 export const CARD_ORDER_CHANNEL = "card-order";
 
@@ -5,7 +7,7 @@ export const CARD_ORDER_CHANNEL = "card-order";
 export const MAX_CARD_ORDER = 100;
 
 export interface OrderableCard {
-  id: "codex" | "zai" | "claudeCode";
+  id: ProviderId;
   accountId?: string;
 }
 

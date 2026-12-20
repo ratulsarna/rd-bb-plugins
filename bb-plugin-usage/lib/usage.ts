@@ -1,4 +1,4 @@
-import { calculatePace, type Clock, type Pace, type ProviderId } from "./pace";
+import { calculatePace, type Clock, type Pace } from "./pace";
 
 export type ProviderStatus =
   "ok" | "not_installed" | "unauthenticated" | "expired" | "error" | "offline";
@@ -10,9 +10,11 @@ export interface UsageWindow {
   pace: Pace | null;
 }
 
-export interface UsageProvider {
-  id: ProviderId;
-  name: "Codex" | "Claude Code" | "Z.ai";
+export type ProviderId = keyof typeof PROVIDER_NAMES;
+
+export interface UsageProvider<Id extends ProviderId> {
+  id: Id;
+  name: (typeof PROVIDER_NAMES)[Id];
   status: ProviderStatus;
   accountEmail: string | null;
   planLabel: string | null;
@@ -25,9 +27,7 @@ export interface UsageMachine {
   status: ProviderStatus;
 }
 
-export interface ClaudeAccount extends UsageProvider {
-  id: "claudeCode";
-  name: "Claude Code";
+export interface ClaudeAccount extends UsageProvider<"claudeCode"> {
   accountId: string;
   machines: UsageMachine[];
 }
@@ -47,9 +47,10 @@ export interface RawUsageSnapshot {
 export interface UsageResponse {
   fetchedAt: string;
   providers: {
-    codex: UsageProvider & { id: "codex"; name: "Codex" };
+    codex: UsageProvider<"codex">;
     claudeCode: ClaudeAccount[];
-    zai: UsageProvider & { id: "zai"; name: "Z.ai" };
+    zai: UsageProvider<"zai">;
+    openCodeGo: UsageProvider<"openCodeGo">;
   };
 }
 
@@ -72,10 +73,11 @@ export type RawUsageResponse = Partial<Record<string, RawUsageProvider>>;
 export const USAGE_CACHE_TTL_MS = 60_000;
 export const USAGE_REQUEST_TIMEOUT_MS = 35_000;
 
-const PROVIDER_NAMES = {
+export const PROVIDER_NAMES = {
   codex: "Codex",
   claudeCode: "Claude Code",
   zai: "Z.ai",
+  openCodeGo: "OpenCode Go",
 } as const;
 
 const PROVIDER_STATUSES = new Set<ProviderStatus>([
@@ -108,10 +110,7 @@ function normalizeProvider<Id extends ProviderId>(
   id: Id,
   rawValue: RawUsageProvider | undefined,
   clock: Clock,
-): UsageProvider & {
-  id: Id;
-  name: (typeof PROVIDER_NAMES)[Id];
-} {
+): UsageProvider<Id> {
   const raw = rawValue ?? { status: "not_installed" };
   const status = PROVIDER_STATUSES.has(raw.status as ProviderStatus)
     ? (raw.status as ProviderStatus)
@@ -200,6 +199,7 @@ export function normalizeUsage(
       codex: normalizeProvider("codex", raw.codex, fixedClock),
       claudeCode: [...accounts.values()],
       zai: normalizeProvider("zai", raw.zai, fixedClock),
+      openCodeGo: normalizeProvider("openCodeGo", raw.openCodeGo, fixedClock),
     },
   };
 }

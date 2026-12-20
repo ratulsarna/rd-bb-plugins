@@ -94,6 +94,7 @@ describe("normalizeUsage", () => {
       "codex",
       "claudeCode",
       "zai",
+      "openCodeGo",
     ]);
     expect(result.providers.codex.windows[0]).toEqual({
       label: "Current session",

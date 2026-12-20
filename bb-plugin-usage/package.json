@@ -13,7 +13,7 @@
   },
   "bb": {
     "name": "Usage",
-    "description": "See Codex and Claude Code subscription usage at a glance.",
+    "description": "See Codex, Claude Code, Z.ai, and OpenCode Go subscription usage at a glance.",
     "branding": {
       "icon": "Zap"
     },

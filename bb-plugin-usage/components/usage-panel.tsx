@@ -165,15 +165,25 @@ function UsageRow({
   );
 }
 
+const ACCOUNT_SOURCE: Partial<Record<ProviderUsage["id"], string>> = {
+  zai: "API key",
+  openCodeGo: "Pi on BB server",
+};
+
 const STATUS_COPY: Record<
   Exclude<ProviderUsage["status"], "ok">,
   (name: string) => string
 > = {
   not_installed: (name) => `${name} isn’t installed. Install it to see usage.`,
-  unauthenticated: (name) =>
-    name === "Z.ai"
-      ? "Add your Z.ai API key in this plugin’s settings, then reload the plugin."
-      : `Sign in to ${name} to see usage.`,
+  unauthenticated: (name) => {
+    if (name === "OpenCode Go") {
+      return "Check your Go subscription and the OpenCode Go API key in Pi on the BB server, then refresh.";
+    }
+    if (name === "Z.ai") {
+      return "Add your Z.ai API key in this plugin’s settings, then reload the plugin.";
+    }
+    return `Sign in to ${name} to see usage.`;
+  },
   expired: (name) =>
     name === "Claude Code"
       ? "Claude Code usage session expired. Click Refresh. If that still fails, open Claude Code on one of the listed machines."
@@ -216,8 +226,7 @@ function ProviderCard({
             {provider.name}
           </h2>
           <p className="truncate text-xs text-muted-foreground">
-            {provider.accountEmail ??
-              (provider.id === "zai" ? "API key" : "Account email unavailable")}
+            {provider.accountEmail ?? ACCOUNT_SOURCE[provider.id] ?? "Account email unavailable"}
           </p>
           {"machines" in provider && (
             <p className="mt-1 text-[11px] text-muted-foreground">
@@ -425,6 +434,7 @@ export function UsagePanel() {
             state.data.providers.codex,
             state.data.providers.zai,
             ...state.data.providers.claudeCode,
+            state.data.providers.openCodeGo,
           ],
           order,
         )
