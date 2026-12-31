@@ -15,12 +15,19 @@ export type ProviderUsage =
   | UsageData["providers"]["codex"]
   | UsageData["providers"]["zai"]
   | UsageData["providers"]["openCodeGo"]
+  | UsageData["providers"]["antigravity"]
   | ClaudeAccount;
 export type UsageWindow = ProviderUsage["windows"][number];
 
 const usageListeners = new Set<(data: UsageData) => void>();
+let latestUsage: UsageData | null = null;
+
+export function resetUsageClientCache() {
+  latestUsage = null;
+}
 
 function publishLocalUsage(data: UsageData) {
+  latestUsage = data;
   for (const listener of usageListeners) listener(data);
 }
 
@@ -31,15 +38,16 @@ type UsageState =
 
 export function useUsage({ realtime = false }: { realtime?: boolean } = {}) {
   const rpc = useRpc<typeof rpcContract>();
-  const [state, setState] = useState<UsageState>({
-    phase: "loading",
-    data: null,
-  });
+  const [state, setState] = useState<UsageState>(() =>
+    latestUsage
+      ? { phase: "ready", data: latestUsage }
+      : { phase: "loading", data: null },
+  );
   const [manualPending, setManualPending] = useState(false);
   const [manualFailed, setManualFailed] = useState(false);
   const mounted = useRef(false);
   const requestId = useRef(0);
-  const dataRef = useRef<UsageData | null>(null);
+  const dataRef = useRef<UsageData | null>(latestUsage);
 
   const applyUsage = useCallback((data: UsageData) => {
     const currentTimestamp = dataRef.current
@@ -55,6 +63,7 @@ export function useUsage({ realtime = false }: { realtime?: boolean } = {}) {
     }
 
     dataRef.current = data;
+    latestUsage = data;
     requestId.current += 1;
     setState({ phase: "ready", data });
     setManualFailed(false);
@@ -62,7 +71,7 @@ export function useUsage({ realtime = false }: { realtime?: boolean } = {}) {
   }, []);
 
   const load = useCallback(
-    async (refresh: boolean) => {
+    async (refresh: boolean, broadcast = false) => {
       const id = ++requestId.current;
       try {
         const data = await rpc.call(
@@ -71,6 +80,7 @@ export function useUsage({ realtime = false }: { realtime?: boolean } = {}) {
         );
         if (!mounted.current || id !== requestId.current) return undefined;
         if (!applyUsage(data)) return undefined;
+        if (broadcast) publishLocalUsage(data);
         return data;
       } catch {
         if (!mounted.current || id !== requestId.current) return undefined;
@@ -101,18 +111,16 @@ export function useUsage({ realtime = false }: { realtime?: boolean } = {}) {
   }, []);
 
   useEffect(() => {
-    if (!realtime) return;
-
-    // Header and panel are separate React roots. This keeps a successful
-    // manual refresh visible even when its realtime event is missed.
+    // Header and panel are separate React roots. Keep both in sync after
+    // manual refreshes and background realtime updates.
     usageListeners.add(applyUsage);
     return () => {
       usageListeners.delete(applyUsage);
     };
-  }, [applyUsage, realtime]);
+  }, [applyUsage]);
 
   const onUsageUpdated = useCallback(() => {
-    if (realtime) void loadRef.current(false);
+    if (realtime) void loadRef.current(false, true);
   }, [realtime]);
   useRealtime("usage-updated", onUsageUpdated);
 

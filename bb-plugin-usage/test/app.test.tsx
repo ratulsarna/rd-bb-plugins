@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../app";
+import { resetUsageClientCache } from "../components/use-usage";
 import {
   cardOrderCalls,
   configureFakeSdk,
@@ -44,6 +45,7 @@ function usage({
   claudePace = { kind: "reserve", percentage: 15 },
   zaiStatus = "ok",
   goStatus = "ok",
+  antigravityStatus = "ok",
 }: {
   fetchedAt?: string;
   codexStatus?: Status;
@@ -54,10 +56,11 @@ function usage({
   claudePace?: Pace | null;
   zaiStatus?: Status;
   goStatus?: Status;
+  antigravityStatus?: Status;
 } = {}) {
   const provider = (
-    id: "codex" | "claudeCode" | "zai" | "openCodeGo",
-    name: "Codex" | "Claude Code" | "Z.ai" | "OpenCode Go",
+    id: "codex" | "claudeCode" | "zai" | "openCodeGo" | "antigravity",
+    name: "Codex" | "Claude Code" | "Z.ai" | "OpenCode Go" | "Antigravity",
     status: Status,
     remainingPercent: number,
     pace: Pace | null,
@@ -66,7 +69,7 @@ function usage({
     name,
     status,
     accountEmail: status === "ok" && (id === "codex" || id === "claudeCode") ? `${id}@example.com` : null,
-    planLabel: status === "ok" ? "Pro" : null,
+    planLabel: status === "ok" && id !== "antigravity" ? "Pro" : null,
     windows:
       status === "ok"
         ? ([
@@ -99,6 +102,7 @@ function usage({
       ],
       zai: provider("zai", "Z.ai", zaiStatus, 60, null),
       openCodeGo: provider("openCodeGo", "OpenCode Go", goStatus, 33, null),
+      antigravity: provider("antigravity", "Antigravity", antigravityStatus, 98, null),
     },
   };
 }
@@ -127,6 +131,7 @@ function deferred<T>() {
 
 afterEach(() => {
   cleanup();
+  resetUsageClientCache();
   vi.useRealTimers();
 });
 
@@ -162,9 +167,11 @@ describe("usage panel", () => {
     ).toBe("65%");
     expect(screen.getByText("+10% deficit")).toBeTruthy();
     expect(screen.getByText("15% reserve")).toBeTruthy();
-    expect(screen.getAllByText("resets in 3d 1h")).toHaveLength(4);
+    expect(screen.getAllByText("resets in 3d 1h")).toHaveLength(5);
     expect(screen.getByRole("progressbar", { name: "OpenCode Go Weekly usage remaining" })
       .getAttribute("aria-valuenow")).toBe("33");
+    expect(screen.getByRole("progressbar", { name: "Antigravity Weekly usage remaining" })
+      .getAttribute("aria-valuenow")).toBe("98");
     expect(document.querySelector("time")).toBeNull();
   });
 
@@ -416,7 +423,20 @@ describe("usage panel", () => {
 
     await act(async () => vi.advanceTimersByTimeAsync(180_000));
     expect(screen.queryByText(/Update failed/)).toBeNull();
-    expect(screen.getByText("Updated just now")).toBeTruthy();
+    expect(screen.getByText("Just now")).toBeTruthy();
+  });
+
+  it("renders cached data immediately on remount without flashing the skeleton", async () => {
+    configureFakeSdk({ getUsage: () => usage({ codexRemaining: 42 }) });
+    const first = renderPanel();
+    await waitFor(() => expect(remaining()).toBe("42"));
+    first.unmount();
+
+    const pending = deferred<ReturnType<typeof usage>>();
+    configureFakeSdk({ getUsage: () => pending.promise });
+    renderPanel();
+    expect(remaining()).toBe("42");
+    expect(screen.queryByRole("status", { name: "Loading usage" })).toBeNull();
   });
 });
 
@@ -425,7 +445,7 @@ describe("card order", () => {
     screen.getAllByRole("article").map((card) => within(card).getByRole("heading", { level: 2 }).textContent);
 
   /** jsdom lays nothing out; stack the cards with these heights and 16px gaps so the keyboard can move between them. */
-  function stackCards(heights = [180, 180, 180, 180]) {
+  function stackCards(heights = [180, 180, 180, 180, 180]) {
     const original = Element.prototype.getBoundingClientRect;
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       const index = Array.from(document.querySelectorAll("[data-usage-card]")).indexOf(this);
@@ -459,51 +479,51 @@ describe("card order", () => {
     configureFakeSdk({ getUsage: () => data });
     savedCardOrder.order = ["claudeCode:claude", "zai", "codex"];
     renderPanel();
-    await waitFor(() => expect(cardNames()).toEqual(["Claude Code", "Z.ai", "Codex", "Claude Code", "OpenCode Go"]));
+    await waitFor(() => expect(cardNames()).toEqual(["Claude Code", "Z.ai", "Codex", "Claude Code", "OpenCode Go", "Antigravity"]));
     expect(within(screen.getAllByRole("article")[3]!).getByText("new@example.com")).toBeTruthy();
   });
 
   it("saves a dragged card's new place for every device", async () => {
     configureFakeSdk({ getUsage: () => usage() });
     renderPanel();
-    await waitFor(() => expect(cardNames()).toEqual(["Codex", "Z.ai", "Claude Code", "OpenCode Go"]));
+    await waitFor(() => expect(cardNames()).toEqual(["Codex", "Z.ai", "Claude Code", "OpenCode Go", "Antigravity"]));
     stackCards();
     await dragDown("Codex");
-    await waitFor(() => expect(cardNames()).toEqual(["Z.ai", "Codex", "Claude Code", "OpenCode Go"]));
-    expect(savedCardOrder.order).toEqual(["zai", "codex", "claudeCode:claude", "openCodeGo"]);
+    await waitFor(() => expect(cardNames()).toEqual(["Z.ai", "Codex", "Claude Code", "OpenCode Go", "Antigravity"]));
+    expect(savedCardOrder.order).toEqual(["zai", "codex", "claudeCode:claude", "openCodeGo", "antigravity"]);
   });
 
   it("moves a tall card down past a short one with the keyboard, and a drop without a step saves nothing", async () => {
     configureFakeSdk({ getUsage: () => usage() });
     savedCardOrder.order = ["claudeCode:claude", "codex", "zai"];
     renderPanel();
-    await waitFor(() => expect(cardNames()).toEqual(["Claude Code", "Codex", "Z.ai", "OpenCode Go"]));
-    stackCards([547, 131, 131, 250]);
+    await waitFor(() => expect(cardNames()).toEqual(["Claude Code", "Codex", "Z.ai", "OpenCode Go", "Antigravity"]));
+    stackCards([547, 131, 131, 250, 180]);
     await dragDown("Claude Code", 0);
     expect(cardOrderCalls.filter((call) => call.method === "setCardOrder")).toHaveLength(0);
     await dragDown("Claude Code", 2);
-    await waitFor(() => expect(cardNames()).toEqual(["Codex", "Z.ai", "Claude Code", "OpenCode Go"]));
+    await waitFor(() => expect(cardNames()).toEqual(["Codex", "Z.ai", "Claude Code", "OpenCode Go", "Antigravity"]));
     await dragDown("Codex", 5);
-    await waitFor(() => expect(cardNames()).toEqual(["Z.ai", "Claude Code", "OpenCode Go", "Codex"]));
+    await waitFor(() => expect(cardNames()).toEqual(["Z.ai", "Claude Code", "OpenCode Go", "Antigravity", "Codex"]));
   });
 
   it("goes back to the saved order when a save fails", async () => {
     configureFakeSdk({ getUsage: () => usage() });
     savedCardOrder.failSave = true;
     renderPanel();
-    await waitFor(() => expect(cardNames()).toEqual(["Codex", "Z.ai", "Claude Code", "OpenCode Go"]));
+    await waitFor(() => expect(cardNames()).toEqual(["Codex", "Z.ai", "Claude Code", "OpenCode Go", "Antigravity"]));
     stackCards();
     await dragDown("Codex");
     await waitFor(() => expect(cardOrderCalls.filter((call) => call.method === "getCardOrder")).toHaveLength(2));
-    expect(cardNames()).toEqual(["Codex", "Z.ai", "Claude Code", "OpenCode Go"]);
+    expect(cardNames()).toEqual(["Codex", "Z.ai", "Claude Code", "OpenCode Go", "Antigravity"]);
   });
 
   it("follows an order saved on another device", async () => {
     configureFakeSdk({ getUsage: () => usage() });
     renderPanel();
-    await waitFor(() => expect(cardNames()).toEqual(["Codex", "Z.ai", "Claude Code", "OpenCode Go"]));
-    savedCardOrder.order = ["zai", "claudeCode:claude", "openCodeGo", "codex"];
+    await waitFor(() => expect(cardNames()).toEqual(["Codex", "Z.ai", "Claude Code", "OpenCode Go", "Antigravity"]));
+    savedCardOrder.order = ["zai", "claudeCode:claude", "openCodeGo", "antigravity", "codex"];
     await act(async () => emitRealtime("card-order"));
-    await waitFor(() => expect(cardNames()).toEqual(["Z.ai", "Claude Code", "OpenCode Go", "Codex"]));
+    await waitFor(() => expect(cardNames()).toEqual(["Z.ai", "Claude Code", "OpenCode Go", "Antigravity", "Codex"]));
   });
 });

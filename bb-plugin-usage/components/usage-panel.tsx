@@ -108,16 +108,16 @@ function UsageRow({
   const expected = expectedRemaining(window);
 
   return (
-    <section className="px-4 py-3.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="min-w-0 truncate text-[13px] font-medium text-muted-foreground">
+    <section className="px-3 py-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="min-w-0 truncate text-xs font-medium text-muted-foreground">
           {window.label}
         </h3>
         <p className="shrink-0 leading-none tabular-nums">
-          <span className="text-[21px] font-semibold tracking-tight text-foreground">
+          <span className="text-[15px] font-semibold tracking-tight text-foreground">
             {formatPercent(window.remainingPercent)}
           </span>
-          <span className="ml-0.5 text-xs font-medium text-muted-foreground">
+          <span className="ml-0.5 text-[11px] font-medium text-muted-foreground">
             % left
           </span>
         </p>
@@ -129,7 +129,7 @@ function UsageRow({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={remaining}
-        className="relative mt-3 h-2 overflow-hidden rounded-full bg-foreground/[0.09]"
+        className="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-foreground/[0.09]"
       >
         <span
           data-usage-fill=""
@@ -147,15 +147,15 @@ function UsageRow({
         )}
       </div>
 
-      <div className="mt-2 flex items-center justify-between gap-3 text-[11px]">
-        <span className="text-muted-foreground">
+      <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+        <span className="truncate text-muted-foreground">
           {window.resetsAt
             ? relativeReset(window.resetsAt, now)
             : "Reset time unavailable"}
         </span>
         {window.pace && (
           <span
-            className={`shrink-0 rounded-full px-1.5 py-0.5 font-medium ${paceTone(window.pace)}`}
+            className={`shrink-0 rounded-full px-1.5 py-0 font-medium leading-4 ${paceTone(window.pace)}`}
           >
             {paceText(window.pace)}
           </span>
@@ -168,16 +168,23 @@ function UsageRow({
 const ACCOUNT_SOURCE: Partial<Record<ProviderUsage["id"], string>> = {
   zai: "API key",
   openCodeGo: "Pi on BB server",
+  antigravity: "Antigravity CLI on BB server",
 };
 
 const STATUS_COPY: Record<
   Exclude<ProviderUsage["status"], "ok">,
   (name: string) => string
 > = {
-  not_installed: (name) => `${name} isn’t installed. Install it to see usage.`,
+  not_installed: (name) =>
+    name === "Antigravity"
+      ? "Antigravity CLI (agy) isn’t installed on the BB server."
+      : `${name} isn’t installed. Install it to see usage.`,
   unauthenticated: (name) => {
     if (name === "OpenCode Go") {
       return "Check your Go subscription and the OpenCode Go API key in Pi on the BB server, then refresh.";
+    }
+    if (name === "Antigravity") {
+      return "Sign in to Antigravity CLI (agy login) on the BB server, then refresh.";
     }
     if (name === "Z.ai") {
       return "Add your Z.ai API key in this plugin’s settings, then reload the plugin.";
@@ -204,47 +211,56 @@ function ProviderCard({
 }) {
   const accent = PROVIDER_ACCENT[provider.id];
   const headingId = useId();
+  const machineSummary =
+    "machines" in provider
+      ? provider.machines
+          .map((machine) =>
+            machine.status === "ok"
+              ? machine.name
+              : `${machine.name} · ${machine.status.replaceAll("_", " ")}`,
+          )
+          .join(", ")
+      : null;
 
   return (
     <article
       aria-labelledby={headingId}
-      className="overflow-hidden rounded-xl border border-border bg-card/40"
+      className="overflow-hidden rounded-lg border border-border bg-card/40"
     >
-      <header className="flex items-center gap-2.5 border-b border-border/70 px-4 py-3">
+      <header className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
         <span
           aria-hidden="true"
-          className="grid size-8 shrink-0 place-items-center rounded-lg"
+          className="grid size-6 shrink-0 place-items-center rounded-md"
           style={{ color: accent, backgroundColor: `${accent}1f` }}
         >
           <ProviderMark id={provider.id} />
         </span>
         <div className="min-w-0 flex-1">
-          <h2
-            id={headingId}
-            className="truncate text-sm font-semibold tracking-tight text-foreground"
-          >
-            {provider.name}
-          </h2>
-          <p className="truncate text-xs text-muted-foreground">
+          <div className="flex items-center gap-1.5">
+            <h2
+              id={headingId}
+              className="truncate text-[13px] font-semibold leading-tight tracking-tight text-foreground"
+            >
+              {provider.name}
+            </h2>
+            {provider.planLabel && (
+              <span className="shrink-0 rounded-full border border-border px-1.5 py-0 text-[10px] font-medium leading-4 text-muted-foreground">
+                {provider.planLabel}
+              </span>
+            )}
+          </div>
+          <p className="truncate text-[11px] leading-tight text-muted-foreground">
             {provider.accountEmail ?? ACCOUNT_SOURCE[provider.id] ?? "Account email unavailable"}
           </p>
-          {"machines" in provider && (
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              {provider.machines
-                .map((machine) =>
-                  machine.status === "ok"
-                    ? machine.name
-                    : `${machine.name} · ${machine.status.replaceAll("_", " ")}`,
-                )
-                .join(", ")}
+          {machineSummary && (
+            <p
+              title={machineSummary}
+              className="mt-0.5 truncate text-[10px] leading-tight text-muted-foreground"
+            >
+              {machineSummary}
             </p>
           )}
         </div>
-        {provider.planLabel && (
-          <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-            {provider.planLabel}
-          </span>
-        )}
         {handle}
       </header>
 
@@ -262,12 +278,12 @@ function ProviderCard({
             ))}
           </div>
         ) : (
-          <p className="px-4 py-6 text-sm text-muted-foreground">
+          <p className="px-3 py-2.5 text-xs text-muted-foreground">
             No usage windows were returned.
           </p>
         )
       ) : (
-        <p className="px-4 py-6 text-sm text-muted-foreground">
+        <p className="px-3 py-2.5 text-xs text-muted-foreground">
           {STATUS_COPY[provider.status](provider.name)}
         </p>
       )}
@@ -280,26 +296,26 @@ function UsageSkeleton() {
     <div
       role="status"
       aria-label="Loading usage"
-      className="grid items-start gap-4 @min-[640px]:grid-cols-2"
+      className="grid items-start gap-2.5 @min-[640px]:grid-cols-2"
     >
       {[0, 1].map((column) => (
         <div
           key={column}
-          className="animate-pulse rounded-xl border border-border bg-card/40"
+          className="animate-pulse rounded-lg border border-border bg-card/40"
         >
-          <div className="flex items-center gap-2.5 border-b border-border/70 px-4 py-3">
-            <div className="size-8 shrink-0 rounded-lg bg-muted" />
-            <div className="space-y-1.5">
-              <div className="h-3.5 w-24 rounded bg-muted" />
-              <div className="h-3 w-36 rounded bg-muted" />
+          <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
+            <div className="size-6 shrink-0 rounded-md bg-muted" />
+            <div className="space-y-1">
+              <div className="h-3 w-20 rounded bg-muted" />
+              <div className="h-2.5 w-32 rounded bg-muted" />
             </div>
           </div>
           <div className="divide-y divide-border/60">
             {[0, 1].map((row) => (
-              <div key={row} className="space-y-3 px-4 py-4">
-                <div className="h-4 w-28 rounded bg-muted" />
-                <div className="h-2 rounded-full bg-muted" />
-                <div className="h-2.5 w-40 rounded bg-muted" />
+              <div key={row} className="space-y-2 px-3 py-2">
+                <div className="h-3 w-24 rounded bg-muted" />
+                <div className="h-1.5 rounded-full bg-muted" />
+                <div className="h-2 w-32 rounded bg-muted" />
               </div>
             ))}
           </div>
@@ -371,7 +387,7 @@ function SortableCard({ provider, now }: { provider: ProviderUsage; now: number 
       ref={setNodeRef}
       data-usage-card=""
       style={{ transform: CSS.Translate.toString(transform) }}
-      className={`rounded-xl ${isDragging ? "relative z-10 opacity-80 shadow-lg" : ""} ${isOver && !isDragging ? "ring-2 ring-ring" : ""}`}
+      className={`rounded-lg ${isDragging ? "relative z-10 opacity-80 shadow-lg" : ""} ${isOver && !isDragging ? "ring-2 ring-ring" : ""}`}
     >
       <ProviderCard
         provider={provider}
@@ -381,7 +397,7 @@ function SortableCard({ provider, now }: { provider: ProviderUsage; now: number 
             ref={setActivatorNodeRef}
             type="button"
             aria-label={`Move ${provider.name}${provider.accountEmail ? ` (${provider.accountEmail})` : ""}`}
-            className="-mr-1.5 grid h-8 w-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/60 hover:bg-foreground/[0.06] hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+            className="-mr-1 grid h-6 w-5 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground/60 hover:bg-foreground/[0.06] hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
             {...attributes}
             {...listeners}
           >
@@ -435,6 +451,7 @@ export function UsagePanel() {
             state.data.providers.zai,
             ...state.data.providers.claudeCode,
             state.data.providers.openCodeGo,
+            state.data.providers.antigravity,
           ],
           order,
         )
@@ -454,18 +471,18 @@ export function UsagePanel() {
   };
 
   return (
-    <div ref={container} className="@container h-full overflow-y-auto px-4 py-6">
+    <div ref={container} className="@container h-full overflow-y-auto px-3 py-3">
       <div className="mx-auto w-full max-w-4xl">
         {state.phase === "loading" && <UsageSkeleton />}
         {state.phase === "error" && (
           <div
             role="alert"
-            className="rounded-xl border border-border bg-card/40 px-4 py-10 text-center"
+            className="rounded-lg border border-border bg-card/40 px-3 py-6 text-center"
           >
             <p className="text-sm font-medium text-foreground">
               Couldn’t load usage.
             </p>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               Try Refresh in the header.
             </p>
           </div>
@@ -481,9 +498,9 @@ export function UsagePanel() {
             <SortableContext items={keys} strategy={noShift}>
               {/* Explicit columns, not one grid: a grid row grows to its tallest
                   card and leaves a hole under the short ones. */}
-              <div className={`grid items-start gap-4 ${twoColumns ? "grid-cols-2" : ""}`}>
+              <div className={`grid items-start gap-2.5 ${twoColumns ? "grid-cols-2" : ""}`}>
                 {columns.map((column, index) => (
-                  <div key={index} className="grid min-w-0 gap-4">
+                  <div key={index} className="grid min-w-0 gap-2.5">
                     {column.map((provider) => (
                       <SortableCard key={cardKey(provider)} provider={provider} now={now} />
                     ))}
@@ -492,7 +509,7 @@ export function UsagePanel() {
               </div>
             </SortableContext>
             {!state.data.providers.claudeCode.length && (
-              <p className="mt-4 text-sm text-muted-foreground">
+              <p className="mt-3 text-xs text-muted-foreground">
                 No Claude Code accounts found on your BB machines.
               </p>
             )}

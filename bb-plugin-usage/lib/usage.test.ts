@@ -95,6 +95,7 @@ describe("normalizeUsage", () => {
       "claudeCode",
       "zai",
       "openCodeGo",
+      "antigravity",
     ]);
     expect(result.providers.codex.windows[0]).toEqual({
       label: "Current session",
@@ -140,6 +141,7 @@ describe("normalizeUsage", () => {
     expect(result.providers.codex.status).toBe("not_installed");
     expect(result.providers.claudeCode).toEqual([]);
     expect(result.providers.zai.status).toBe("not_installed");
+    expect(result.providers.antigravity.status).toBe("not_installed");
   });
 });
 
@@ -362,5 +364,78 @@ describe("createUsageService", () => {
 
     expect(fetchUsage).toHaveBeenCalledTimes(2);
     expect(publishUsageUpdated).not.toHaveBeenCalled();
+  });
+
+  it("returns a stale cached snapshot immediately and refreshes in the background", async () => {
+    let nowMs = Date.parse("2026-08-09T09:30:00.000Z");
+    let resolveBackground!: (value: RawUsageSnapshot) => void;
+    const secondSnapshot = rawUsage();
+    secondSnapshot.providers.codex!.windows![0]!.usedPercent = 5;
+    const fetchUsage = vi
+      .fn<() => Promise<RawUsageSnapshot>>()
+      .mockResolvedValueOnce(rawUsage())
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveBackground = resolve;
+          }),
+      );
+    const publishUsageUpdated = vi.fn();
+    const saveCached = vi.fn(async () => undefined);
+    const service = createUsageService({
+      fetchUsage,
+      publishUsageUpdated,
+      saveCached,
+      clock: () => new Date(nowMs),
+    });
+
+    const first = await service.getUsage({});
+    expect(saveCached).toHaveBeenCalledWith(first);
+
+    nowMs += 60_000;
+    const stale = await service.getUsage({});
+    expect(stale).toBe(first);
+    expect(fetchUsage).toHaveBeenCalledTimes(2);
+
+    resolveBackground(secondSnapshot);
+    await vi.waitFor(() => expect(publishUsageUpdated).toHaveBeenCalledTimes(1));
+    const fresh = await service.getUsage({});
+    expect(fresh.providers.codex.windows[0]?.remainingPercent).toBe(95);
+    expect(saveCached).toHaveBeenCalledTimes(2);
+  });
+
+  it("hydrates from persisted storage for instant cold starts and warms stale data", async () => {
+    const saved = normalizeUsage(
+      rawUsage(),
+      () => new Date("2026-08-09T09:00:00.000Z"),
+    );
+    let resolveWarm!: (value: RawUsageSnapshot) => void;
+    const freshRaw = rawUsage();
+    freshRaw.providers.codex!.windows![0]!.usedPercent = 10;
+    const fetchUsage = vi.fn(
+      () =>
+        new Promise<RawUsageSnapshot>((resolve) => {
+          resolveWarm = resolve;
+        }),
+    );
+    const publishUsageUpdated = vi.fn();
+    const service = createUsageService({
+      fetchUsage,
+      publishUsageUpdated,
+      loadCached: async () => saved,
+      clock: () => new Date("2026-08-09T09:30:00.000Z"),
+    });
+
+    await service.warm();
+    expect(fetchUsage).toHaveBeenCalledTimes(1);
+
+    // Returns the persisted snapshot immediately even while warm() is still fetching.
+    const immediate = await service.getUsage({});
+    expect(immediate).toBe(saved);
+
+    resolveWarm(freshRaw);
+    await vi.waitFor(() => expect(publishUsageUpdated).toHaveBeenCalledTimes(1));
+    const updated = await service.getUsage({});
+    expect(updated.providers.codex.windows[0]?.remainingPercent).toBe(90);
   });
 });

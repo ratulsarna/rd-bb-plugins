@@ -1,5 +1,6 @@
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { fetchAntigravityUsage } from "./lib/antigravity";
 import { CARD_ORDER_CHANNEL, MAX_CARD_ORDER } from "./lib/card-order";
 import { createClaudeCredentialRecovery } from "./lib/claude-recovery";
 import { fetchOpenCodeGoUsage } from "./lib/opencode-go";
@@ -68,6 +69,7 @@ const usageOutputSchema = z
         ),
         zai: providerSchema("zai"),
         openCodeGo: providerSchema("openCodeGo"),
+        antigravity: providerSchema("antigravity"),
       })
       .strict(),
   })
@@ -78,6 +80,7 @@ const cardOrderSchema = z
   .strict();
 
 const CARD_ORDER_KEY = "card-order";
+const USAGE_SNAPSHOT_KEY = "usage-snapshot";
 
 export const rpcContract = defineRpcContract({
   getUsage: {
@@ -101,7 +104,7 @@ export default function plugin(bb: BbPluginApi) {
   const claudeRecovery = createClaudeCredentialRecovery();
   const usage = createUsageService({
     fetchUsage: async () => {
-      const [limits, zai, openCodeGo] = await Promise.all([
+      const [limits, zai, openCodeGo, antigravity] = await Promise.all([
         fetchFleetUsage({
           listHosts: () => bb.sdk.hosts.list(),
           getPrimaryHostId: async () =>
@@ -114,16 +117,31 @@ export default function plugin(bb: BbPluginApi) {
         }),
         settings.get().then(({ zaiApiKey }) => fetchZaiUsage(zaiApiKey)),
         fetchOpenCodeGoUsage(),
+        fetchAntigravityUsage(),
       ]);
-      return { ...limits, providers: { ...limits.providers, zai, openCodeGo } };
+      return {
+        ...limits,
+        providers: { ...limits.providers, zai, openCodeGo, antigravity },
+      };
     },
     recoverClaudeCredentials: claudeRecovery.recover,
     publishUsageUpdated: ({ fetchedAt }) => {
       bb.realtime.publish("usage-updated", { fetchedAt });
     },
+    loadCached: async () => {
+      const saved = await bb.storage.kv.get<unknown>(USAGE_SNAPSHOT_KEY);
+      const parsed = usageOutputSchema.safeParse(saved);
+      return parsed.success ? parsed.data : null;
+    },
+    saveCached: (value) => bb.storage.kv.set(USAGE_SNAPSHOT_KEY, value),
   });
 
-  bb.onDispose(claudeRecovery.dispose);
+  void usage.warm();
+
+  bb.onDispose(() => {
+    usage.dispose();
+    claudeRecovery.dispose();
+  });
 
   bb.rpc.register(rpcContract, {
     getUsage: (input) => usage.getUsage(input),

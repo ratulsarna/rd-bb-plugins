@@ -6,6 +6,7 @@ export const PROVIDER_ACCENT: Record<ProviderUsage["id"], string> = {
   claudeCode: "#B38364",
   zai: "#C0707A",
   openCodeGo: "#9085C8",
+  antigravity: "#6BA88E",
 };
 
 /** BB does not export its provider icons, so this mirrors the ones we need. */
@@ -14,7 +15,7 @@ export function ProviderMark({ id }: { id: ProviderUsage["id"] }) {
     return (
       <svg
         aria-hidden="true"
-        className="size-4"
+        className="size-3.5"
         fill="currentColor"
         fillRule="evenodd"
         viewBox="0 0 24 24"
@@ -25,9 +26,17 @@ export function ProviderMark({ id }: { id: ProviderUsage["id"] }) {
     );
   }
 
+  if (id === "antigravity") {
+    return (
+      <svg aria-hidden="true" className="size-3.5" fill="currentColor" viewBox="0 0 24 24">
+        <path d="M12 2.5 3.5 20.5h3.8l2-4.4h5.4l2 4.4h3.8L12 2.5zm0 6.5 1.8 4.1h-3.6L12 9z" />
+      </svg>
+    );
+  }
+
   if (id === "openCodeGo") {
     return (
-      <svg aria-hidden="true" className="size-4" fill="currentColor" viewBox="0 0 16 16">
+      <svg aria-hidden="true" className="size-3.5" fill="currentColor" viewBox="0 0 16 16">
         <path fillRule="evenodd" d="M1 0h14v16H1zM4 3v10h8V3z" />
         <path opacity=".5" d="M4 7h8v6H4z" />
       </svg>
@@ -38,7 +47,7 @@ export function ProviderMark({ id }: { id: ProviderUsage["id"] }) {
     return (
       <svg
         aria-hidden="true"
-        className="size-4"
+        className="size-3.5"
         fill="currentColor"
         viewBox="0 0 100 100"
         xmlns="http://www.w3.org/2000/svg"
@@ -53,7 +62,7 @@ export function ProviderMark({ id }: { id: ProviderUsage["id"] }) {
   return (
     <svg
       aria-hidden="true"
-      className="size-4"
+      className="size-3.5"
       fill="currentColor"
       viewBox="0 0 149 149"
       xmlns="http://www.w3.org/2000/svg"

@@ -51,6 +51,7 @@ export interface UsageResponse {
     claudeCode: ClaudeAccount[];
     zai: UsageProvider<"zai">;
     openCodeGo: UsageProvider<"openCodeGo">;
+    antigravity: UsageProvider<"antigravity">;
   };
 }
 
@@ -78,6 +79,7 @@ export const PROVIDER_NAMES = {
   claudeCode: "Claude Code",
   zai: "Z.ai",
   openCodeGo: "OpenCode Go",
+  antigravity: "Antigravity",
 } as const;
 
 const PROVIDER_STATUSES = new Set<ProviderStatus>([
@@ -200,6 +202,7 @@ export function normalizeUsage(
       claudeCode: [...accounts.values()],
       zai: normalizeProvider("zai", raw.zai, fixedClock),
       openCodeGo: normalizeProvider("openCodeGo", raw.openCodeGo, fixedClock),
+      antigravity: normalizeProvider("antigravity", raw.antigravity, fixedClock),
     },
   };
 }
@@ -215,31 +218,59 @@ export function createUsageService(options: {
   fetchUsage: () => Promise<RawUsageSnapshot>;
   recoverClaudeCredentials?: () => Promise<void>;
   publishUsageUpdated: (payload: { fetchedAt: string }) => void;
+  loadCached?: () => Promise<UsageResponse | null>;
+  saveCached?: (value: UsageResponse) => Promise<void>;
   clock?: Clock;
 }) {
   const clock = options.clock ?? (() => new Date());
   let cached: { value: UsageResponse; cachedAtMs: number } | null = null;
+  let hydrated = !options.loadCached;
+  let hydratePromise: Promise<void> | null = null;
+  let disposed = false;
   let inFlight: {
     promise: Promise<UsageResponse>;
     refreshRequested: boolean;
+    publishOnSettle: boolean;
   } | null = null;
 
-  function getUsage(input: { refresh?: boolean }): Promise<UsageResponse> {
-    const refresh = input.refresh === true;
+  function hydrate(): Promise<void> {
+    if (hydrated) return Promise.resolve();
+    if (!hydratePromise) {
+      hydratePromise = Promise.resolve()
+        .then(() => options.loadCached?.() ?? null)
+        .then((saved) => {
+          if (!saved || cached) return;
+          const cachedAtMs = Date.parse(saved.fetchedAt);
+          if (Number.isFinite(cachedAtMs)) {
+            cached = { value: saved, cachedAtMs };
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          hydrated = true;
+          hydratePromise = null;
+        });
+    }
+    return hydratePromise;
+  }
 
+  function startFetch({
+    refresh,
+    publishOnSettle,
+  }: {
+    refresh: boolean;
+    publishOnSettle: boolean;
+  }): Promise<UsageResponse> {
     if (inFlight) {
       if (refresh) inFlight.refreshRequested = true;
+      if (refresh || publishOnSettle) inFlight.publishOnSettle = true;
       return inFlight.promise;
-    }
-
-    const nowMs = clock().getTime();
-    if (!refresh && cached && nowMs - cached.cachedAtMs < USAGE_CACHE_TTL_MS) {
-      return Promise.resolve(cached.value);
     }
 
     const request = {
       promise: Promise.resolve(null as never) as Promise<UsageResponse>,
       refreshRequested: refresh,
+      publishOnSettle: refresh || publishOnSettle,
     };
     request.promise = options.fetchUsage().then(async (firstRaw) => {
       let raw = firstRaw;
@@ -265,8 +296,11 @@ export function createUsageService(options: {
 
       const value = normalizeUsage(raw, clock);
       cached = { value, cachedAtMs: Date.parse(value.fetchedAt) };
-      if (request.refreshRequested) {
-        options.publishUsageUpdated({ fetchedAt: value.fetchedAt });
+      if (!disposed) {
+        void Promise.resolve(options.saveCached?.(value)).catch(() => undefined);
+        if (request.publishOnSettle) {
+          options.publishUsageUpdated({ fetchedAt: value.fetchedAt });
+        }
       }
       return value;
     });
@@ -283,5 +317,55 @@ export function createUsageService(options: {
     return request.promise;
   }
 
-  return { getUsage };
+  function getUsage(input: { refresh?: boolean }): Promise<UsageResponse> {
+    const refresh = input.refresh === true;
+
+    if (refresh) {
+      return startFetch({ refresh: true, publishOnSettle: true });
+    }
+
+    if (hydrated) {
+      if (cached) {
+        const nowMs = clock().getTime();
+        if (nowMs - cached.cachedAtMs >= USAGE_CACHE_TTL_MS) {
+          void startFetch({ refresh: false, publishOnSettle: true }).catch(
+            () => undefined,
+          );
+        }
+        return Promise.resolve(cached.value);
+      }
+      return startFetch({ refresh: false, publishOnSettle: false });
+    }
+
+    return hydrate().then(() => {
+      if (cached) {
+        const nowMs = clock().getTime();
+        if (nowMs - cached.cachedAtMs >= USAGE_CACHE_TTL_MS) {
+          void startFetch({ refresh: false, publishOnSettle: true }).catch(
+            () => undefined,
+          );
+        }
+        return cached.value;
+      }
+      return startFetch({ refresh: false, publishOnSettle: false });
+    });
+  }
+
+  function warm(): Promise<void> {
+    return hydrate().then(() => {
+      if (disposed) return;
+      const nowMs = clock().getTime();
+      if (!cached || nowMs - cached.cachedAtMs >= USAGE_CACHE_TTL_MS) {
+        void startFetch({ refresh: false, publishOnSettle: true }).catch(
+          () => undefined,
+        );
+      }
+    });
+  }
+
+  function dispose() {
+    disposed = true;
+  }
+
+  return { getUsage, warm, dispose };
 }

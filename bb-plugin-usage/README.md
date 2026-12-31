@@ -1,6 +1,6 @@
 # Usage
 
-A small BB plugin for Codex, Claude Code, Z.ai, and OpenCode Go coding plan usage.
+A small BB plugin for Codex, Claude Code, Z.ai, OpenCode Go, and Antigravity coding plan usage.
 
 It shows:
 
@@ -22,9 +22,11 @@ Requires BB with Plugin SDK 0.5.31 or newer.
 bb plugin install . --yes
 ```
 
-The panel refreshes every 180 seconds while it is open. Refreshing it does not run a model or use subscription quota. If a manual refresh finds an expired Claude Code sign-in on the primary server, the plugin runs Claude's local `/status` command in a short-lived PTY on BB's primary server so Claude can refresh its own credentials.
+The panel opens with the last saved snapshot right away and refreshes in the background when the snapshot is more than 60 seconds old, as well as every 180 seconds while open. The plugin also warms the snapshot once on server startup. Refreshing it does not run a model or use subscription quota. If a manual refresh finds an expired Claude Code sign-in on the primary server, the plugin runs Claude's local `/status` command in a short-lived PTY on BB's primary server so Claude can refresh its own credentials.
 
 OpenCode Go uses the existing `opencode-go` API key in Pi on the BB server. Set it with Pi’s `/login`, then refresh Usage. The server reads Pi’s `auth.json` in `PI_CODING_AGENT_DIR` (default `~/.pi/agent`) on each fresh lookup. Only a literal Go key is accepted. Usage never runs commands from that file or stores the key. It sends the key only to [OpenCode’s usage endpoint](https://opencode.ai/docs/console/go/#usage). The card shows what’s left and when the five-hour, weekly, and monthly limits reset. Pace is shown for the two fixed-length windows.
+
+Antigravity runs `agy usage --json` on the BB server using the account signed into the Antigravity CLI there and shows the Gemini five-hour and weekly limits with pace.
 
 ## Develop
 
