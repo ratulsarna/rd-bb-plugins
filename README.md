@@ -4,6 +4,7 @@ Personal plugins for [bb](https://github.com/ymichael/bb).
 
 ## Plugins
 
+- [`bb-plugin-iris`](./bb-plugin-iris) — interactive cards, HTML and React apps in BB threads. A local fork of Iris with draft-safe actions and deferred app loading.
 - [`bb-plugin-assistants`](./bb-plugin-assistants) — your assistants in the sidebar: a Bots row per assistant above the inbox, conversations that move between machines, and endless memory. Needs a `bb-sw-pipeline` checkout beside this repo (its inbox-core is a file dependency); see the plugin README for setup.
 - [`bb-plugin-private-sync`](./bb-plugin-private-sync) — sync private folders through your BB server, with per-machine paths, exclusions, and preserved conflicts.
 - [`bb-plugin-usage`](./bb-plugin-usage) — view Codex, Claude Code, Z.ai, and OpenCode Go subscription usage.

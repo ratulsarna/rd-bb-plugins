@@ -1,4 +1,4 @@
-<sub>[Iris](../README.md) / [Docs](README.md) / Agents</sub>
+<sub>[Iris](../README.md) / [Docs](README.md) / Agents · [Local fork](../NOTICE)</sub>
 
 # Agents
 
@@ -95,19 +95,23 @@ Warnings never block a card.
 
 ## Read back what the person set, and set it
 
-`iris_cards` (or `bb iris cards [--json]`, or the `cards.list` RPC) lists the thread's cards, newest last, with what the person set in each: a slider's value, a pick, typed notes, stored values. An agent can act on a card's state without asking again.
+`iris_cards`, `bb iris cards [--json]` and the `cards.list` RPC list up to 30 recent cards, newest last. They include saved inputs such as a slider’s value, a selection or typed notes. HTML and React apps expose their saved `localStorage` values under `storage`. An agent can read them without a Send action.
 
-`iris_card_set` sets those inputs instead:
+To change a structured card’s declared inputs, use one of the following.
 
-- `{card: "<id>", values: {seats: 20}}` with the card's id from `iris_cards` (or its number);
-- `bb iris set <id> seats=20` from a shell;
-- or the `cards.set` RPC.
+- Call `iris_card_set` with `{card: "<id>", values: {seats: 20}}`.
+- Run `bb iris set <id> seats=20` from the thread’s shell.
+- Use the `cards.set` RPC.
+
+Use the ID printed by `iris_cards`. Its number counts all Iris blocks in the message, including HTML and React.
 
 Each value must be a `<state>` the card declares and keep its type. The card is checked with the new values first, and an open card redraws with them at once. The agent can show the person another scenario in the card they already have.
 
 ## What a thread learns
 
-Iris adds about 3,100 tokens of instructions to each thread you read, and about 700 to the threads agents spawn. Who learns how much, and how to change it, is on [Settings](settings.md#which-threads-learn-iris).
+By default, a visible top-level thread gets a brief guide and all ten tools. Use `iris_docs` with `components: ["Index"]` or `bb iris docs Index` to find the component names, then ask for the ones you need. [Settings](settings.md#which-threads-learn-iris) describes the other modes.
+
+For a screenshot of a self-contained card, HTML page or React app, use the [local preview command](development.md#preview-a-card-or-app). It requires a development checkout. `iris_check` validates source without starting Chrome.
 
 <br>
 

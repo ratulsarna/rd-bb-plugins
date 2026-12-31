@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Which threads learn how much Iris: the rule as a pure function over every kind of thread, the
 // visibility cache behind it, and the whole plugin answering bb's configure call.
 import { describe, expect, it } from "vitest";
@@ -156,9 +157,11 @@ describe("configure", () => {
     return { fake, configure };
   }
 
-  it("gives a top-level thread every tool and all the instructions, on no tool", async () => {
+  it("defaults to concise instructions and keeps the catalog available on request", async () => {
     const { fake, configure } = await start();
-    expect(configure()).toEqual({ tools: TOOL_NAMES, skills: [], instructions: fullInstructions("eager") });
+    expect(configure()).toEqual({ tools: TOOL_NAMES, skills: [], instructions: fullInstructions("balanced") });
+    const eager = await start({ stance: "eager" });
+    expect(eager.configure().instructions).toBe(fullInstructions("eager"));
     for (const t of fake.tools.values()) expect(t.instructions, t.name).toBeUndefined();
   });
 

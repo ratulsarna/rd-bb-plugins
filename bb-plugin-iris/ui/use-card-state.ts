@@ -3,18 +3,18 @@ import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { CardRuntime } from "../core/program";
 import type { RpcContract } from "../shared/rpc";
-import { bindInputs, cardState } from "./card-state";
+import { bindInputs, cardState, readCardState } from "./card-state";
 
-export function useCardState(key: string | null) {
+export function useCardState(key: string | null, report: (message: string) => void = toast.error) {
   const rpc = useRpc<RpcContract>();
   return useMemo(() => {
     if (!key) return null;
     return cardState(key, {
-      read: async () => (await rpc.call("state_get", { key })).state,
+      read: () => readCardState(key, (keys) => rpc.call("state_get", { keys })),
       write: async (state) => (await rpc.call("state_set", { key, state })).ok,
-      report: (message) => toast.error(message),
+      report,
     });
-  }, [key, rpc]);
+  }, [key, rpc, report]);
 }
 
 export function useSavedInputs(runtime: CardRuntime, threadId: string | null, key: string | null) {

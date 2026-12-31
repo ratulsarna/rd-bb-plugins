@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The RPCs Iris's own frontend calls. They read a thread's files and saved card state, so they
 // answer clients (the app, the bb CLI) and Iris itself, never another plugin: those use the
 // discoverable pins.* and cards.* RPCs.
@@ -57,7 +58,7 @@ export function registerRpc(
           return { environmentId: null, hostId: null, workspacePath: null, storagePath: null };
         }
       },
-      state_get: ({ key }) => state.get(key),
+      state_get: ({ keys }) => Promise.all(keys.map(async (key) => (await state.get(key)).state)),
       state_set: ({ key, state: value }) => state.set(key, value),
       async project_changes({ threadId, target, paths }) {
         const t = parseChangesTarget(target);

@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The component gallery: a docs-style browser. A sidebar lists every group and
 // component (with search and ⌘K); the main pane shows one component at a time on
 // a framed stage with Preview, Code and Props tabs, and previous and next links.
@@ -27,7 +28,6 @@ export interface GalleryHost {
 
 export interface GalleryProps {
   subPath?: string;
-  brand?: boolean;
 }
 
 const Host = createContext<GalleryHost | null>(null);
@@ -108,7 +108,6 @@ function keepKeys(ev: KeyboardEvent): boolean {
   return Boolean(t.closest("[data-iris-stage], [aria-modal='true'], [role='dialog']"));
 }
 
-/** brand: false drops Iris's own name and mark, for a host page (the public site) that already shows them. */
 export function GalleryPage({ host, ...props }: GalleryProps & { host: GalleryHost }) {
   return (
     <Host.Provider value={host}>
@@ -117,7 +116,7 @@ export function GalleryPage({ host, ...props }: GalleryProps & { host: GalleryHo
   );
 }
 
-function Gallery({ subPath = "", brand = true }: GalleryProps) {
+function Gallery({ subPath = "" }: GalleryProps) {
   const { usePalette, raisedSurface } = useHost();
   const palette = usePalette();
   const root = useRef<HTMLDivElement | null>(null);
@@ -190,7 +189,7 @@ function Gallery({ subPath = "", brand = true }: GalleryProps) {
 
   const q = query.trim().toLowerCase();
   const results = useMemo(() => ENTRIES.filter((e) => matches(e, q)), [q]);
-  useEffect(() => setCursor(q || !current ? 0 : Math.max(0, results.indexOf(current))), [q, current]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setCursor(q || !current ? 0 : Math.max(0, results.indexOf(current))), [q, current, results]);
 
   const index = current ? ENTRIES.indexOf(current) : -1;
   const prev = index > 0 ? ENTRIES[index - 1] : null;
@@ -207,7 +206,6 @@ function Gallery({ subPath = "", brand = true }: GalleryProps) {
       open={open}
       searchRef={search}
       compact={!wide}
-      brand={brand}
       onClose={() => setMenuOpen(false)}
       onEscape={() => (wide ? root.current?.focus() : setMenuOpen(false))}
     />
@@ -239,7 +237,7 @@ function Gallery({ subPath = "", brand = true }: GalleryProps) {
           </div>
         ) : null}
         <div inert={!wide && menuOpen ? true : undefined} className={cn("mx-auto w-full max-w-[920px]", wide ? "px-10 pb-16 pt-9" : "px-4 pb-12 pt-5")}>
-          {current ? <Detail key={current.id} entry={current} prev={prev} next={next} open={open} narrowPage={!wide} /> : <Overview open={open} brand={brand} />}
+          {current ? <Detail key={current.id} entry={current} prev={prev} next={next} open={open} narrowPage={!wide} /> : <Overview open={open} />}
         </div>
       </div>
     </div>
@@ -258,7 +256,6 @@ function Sidebar({
   open,
   searchRef,
   compact,
-  brand,
   onClose,
   onEscape,
 }: {
@@ -271,7 +268,6 @@ function Sidebar({
   open: (e: Entry | null) => void;
   searchRef: React.RefObject<HTMLInputElement | null>;
   compact: boolean;
-  brand: boolean;
   onClose: () => void;
   onEscape: () => void;
 }) {
@@ -326,8 +322,8 @@ function Sidebar({
       <div className="px-3 pb-2 pt-3.5">
         <div className="mb-3 flex items-center gap-1">
           <button type="button" onClick={() => open(null)} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-1 text-left hover:bg-state-hover">
-            {brand ? <IrisMark size={24} /> : null}
-            <span className="text-[15px] font-semibold tracking-[-0.01em]">{brand ? "Iris" : "Components"}</span>
+            <IrisMark size={24} />
+            <span className="text-[15px] font-semibold tracking-[-0.01em]">Iris</span>
             <span className="ml-auto text-xs tabular-nums text-muted-foreground">{CATALOG.length} components</span>
           </button>
           {compact ? (
@@ -429,15 +425,15 @@ const LIVE_DEMO = `<let d={load("plugin:iris/example")} />
   Any bb plugin can serve JSON under \`/iris/\` and cards read it live with \`load("plugin:pluginId/name")\`.
 </Card>`;
 
-function Overview({ open, brand }: { open: (e: Entry) => void; brand: boolean }) {
+function Overview({ open }: { open: (e: Entry) => void }) {
   const { IrisBlock, IrisMark } = useHost();
   return (
     <div>
       <div className="flex items-center gap-3">
-        {brand ? <IrisMark size={44} /> : null}
+        <IrisMark size={44} />
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.03em]">{brand ? "Iris" : "Components"}</h1>
-          <p className="text-[13.5px] text-muted-foreground">{brand ? "Live, interactive UI in your bb chat" : `${CATALOG.length} components, each live in your theme`}</p>
+          <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.03em]">Iris</h1>
+          <p className="text-[13.5px] text-muted-foreground">Live, interactive UI in your bb chat</p>
         </div>
       </div>
       <p className="mt-4 max-w-[640px] text-[14px] leading-relaxed text-muted-foreground">

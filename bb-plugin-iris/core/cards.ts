@@ -1,16 +1,19 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 import { CardRuntime, compile, type LoadResult } from "./program";
 import { didYouMean } from "./text";
 import { firstCardTitle } from "./pins";
 
-// The thread's own Iris cards, found in its agent messages, with what the person set in each.
-// A card's saved inputs live under a key that ends "item:<message id>#<language>#<index>", where
-// index counts the message's Iris blocks (```iris, ```iris-app and ```iris-react) from 0.
+export const MAX_STATE_READS = 16;
+export const MAX_STATE_KEY = 300;
+
+export const fenceKey = (message: string, language: string, ordinal: number) => `${message}#${language}#${ordinal}`;
 
 export interface CardRef {
   /** The agent message's id. */
   message: string;
   /** Which ```iris fence in that message, from 0. */
   index: number;
+  item: string;
   language: string;
   title: string;
   source: string;
@@ -18,13 +21,9 @@ export interface CardRef {
 
 const IRIS = new Set(["iris", "iris-app", "iris-react"]);
 
-/**
- * Every ```iris, ```iris-app and ```iris-react block in a message, numbered as the renderer numbers
- * them. Fences are read line by line as markdown does: a fence opens at the start of a line, closes
- * at a bare fence line at least as long, and a ```iris written inside another code block is content.
- */
 export function cardsInMessage(messageId: string, text: string): CardRef[] {
   const out: CardRef[] = [];
+  const ordinals = new Map<string, number>();
   let open: { marker: string; language: string; body: string[] } | null = null;
   for (const line of text.replace(/\r\n?/g, "\n").split("\n")) {
     if (open) {
@@ -33,7 +32,11 @@ export function cardsInMessage(messageId: string, text: string): CardRef[] {
         if (IRIS.has(open.language)) {
           const source = open.body.join("\n");
           const title = firstCardTitle(source) ?? /<title>([^<]{1,120})<\/title>/.exec(source)?.[1] ?? `${open.language} block`;
-          out.push({ message: messageId, index: out.length, language: open.language, title, source });
+          const { language } = open;
+          const ordinal = ordinals.get(language) ?? 0;
+          ordinals.set(language, ordinal + 1);
+          const item = fenceKey(`item:${messageId}`, language, ordinal);
+          out.push({ message: messageId, index: out.length, item, language, title, source });
         }
         open = null;
       } else open.body.push(line);
@@ -53,21 +56,21 @@ export function personInputs(state: unknown): Record<string, unknown> {
 
 /** Whether a saved state key belongs to this card. */
 export function isCardKey(key: string, card: CardRef): boolean {
-  return key.endsWith(`item:${card.message}#${card.language}#${card.index}`);
+  return key.endsWith(`|${card.item}`);
 }
 
 /**
  * Where the agent's values wait for a card that has no saved state yet. The card's own key needs
  * the message's turn and parent, which only the renderer knows; it reads this one when its own is empty.
  */
-export function pendingKey(threadId: string, card: Pick<CardRef, "message" | "language" | "index">): string {
-  return `state:cardset:${threadId}:item:${card.message}#${card.language}#${card.index}`;
+export function pendingKey(threadId: string, card: Pick<CardRef, "item">): string {
+  return `state:cardset:${threadId}:${card.item}`;
 }
 
 /** The pending key for a renderer's state key ("<thread>:...|item:<message>#<language>#<index>"), or null. */
 export function pendingKeyFor(stateKey: string): string | null {
   const m = /^(thr_[A-Za-z0-9_-]+):.*\|(item:[^|]+#[a-z-]+#\d+)$/.exec(stateKey);
-  return m ? `state:cardset:${m[1]}:${m[2]}` : null;
+  return m ? pendingKey(m[1], { item: m[2] }) : null;
 }
 
 export type InputPlan = { ok: true; next: Record<string, unknown>; changed: string[] } | { ok: false; error: string };

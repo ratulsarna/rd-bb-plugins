@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Pinned cards: up to five live Iris cards per thread, kept in the thread's context card beside the
 // conversation (and its Info tab), so a dashboard (a build, a fleet, context use) stays in view and
 // keeps refreshing while the chat scrolls on. A pin holds a card, or follows a file the agent
@@ -8,7 +9,8 @@ import { alertText, needsAttention, pinUpdatedAt, type Pin } from "../core/pins"
 import { STATUS_PIN_ID, ageText, statusSource } from "../core/thread-status";
 import type { PinsContract } from "../shared/pins-rpc";
 import { copyCardImage, IrisBlock } from "./block";
-import { type FileCardState, shortHash, useFileCard } from "./file-card";
+import { shortHash } from "../core/file-view";
+import { type FileCardState, useFileCard } from "./file-card";
 import { ackAlert, unpin, useAllPins, usePins } from "./pin-store";
 import { toneColor, usePalette } from "./palette";
 import { Glyph, cn } from "./views/kit";

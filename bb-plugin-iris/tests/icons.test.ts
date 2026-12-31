@@ -1,5 +1,6 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Iris's own UI must never wait on the full Lucide set (a 450 KB chunk): every
-// icon named in code under app.tsx, ui/, chunks/ and site/ ships in CORE.
+// icon named in code under app.tsx, ui/ and chunks/ ships in CORE.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { icons } from "lucide";
@@ -39,10 +40,10 @@ describe("core icons", () => {
     for (const n of CORE) expect(icons, n).toHaveProperty(n);
   });
 
-  it("covers every icon Iris's own UI, chunks and site name in code", () => {
+  it("covers every icon Iris's own UI and chunks name in code", () => {
     const core = new Set(CORE);
     const missing: string[] = [];
-    for (const file of ["app.tsx", "ui", "chunks", "site"].flatMap(files)) {
+    for (const file of ["app.tsx", "ui", "chunks"].flatMap(files)) {
       for (const name of literalIcons(readFileSync(join(ROOT, file), "utf8"))) {
         const key = iconKey(name);
         // Other quoted words inside an icon={...} expression (a mode, a kind) are not icons.

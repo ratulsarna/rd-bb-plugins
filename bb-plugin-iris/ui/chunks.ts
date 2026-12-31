@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Loads a chunk from Iris's own HTTP route with a plain dynamic import, the
 // same way bb loads app.js. Hashed file names make the response immutable.
 //
@@ -29,9 +30,6 @@ const loading = new Map<string, Promise<unknown>>();
 let installed = false;
 
 function chunkUrl(file: string): string {
-  // The static playground site serves the same chunks from its own folder.
-  const base = (globalThis as { __IRIS_CHUNK_BASE__?: string }).__IRIS_CHUNK_BASE__;
-  if (base) return new URL(file, base).href;
   return new URL(`/api/v1/plugins/${encodeURIComponent(PLUGIN_ID)}/http/c/${file}`, import.meta.url).href;
 }
 

@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The thread's own cards. The agent reads back what the person set in its cards (a slider, a pick,
 // notes) without asking, and sets a card's inputs, checked against the card's own <state> names and
 // types; an open card hears it and redraws with the new values.
@@ -10,9 +11,14 @@ import type { Checks } from "./checks";
 
 const MAX_CARDS = 30;
 
-export type CardWithInputs = Omit<CardRef, "source"> & { n: number; inputs: Record<string, unknown> };
+export type CardWithInputs = Omit<CardRef, "source" | "item"> & { n: number; inputs: Record<string, unknown> };
 type ListedCard = { card: CardRef; n: number; key: string | null };
 export type SetResult = { ok: true; card: CardWithInputs; changed: string[]; report: string } | { ok: false; error: string };
+
+function withInputs({ card, n }: ListedCard, inputs: Record<string, unknown>): CardWithInputs {
+  const { message, index, language, title } = card;
+  return { message, index, language, title, n, inputs };
+}
 
 export function createCards(deps: { bb: BbPluginApi; checks: Checks }) {
   const { bb, checks } = deps;
@@ -53,16 +59,11 @@ export function createCards(deps: { bb: BbPluginApi; checks: Checks }) {
     return state && typeof state === "object" && !Array.isArray(state) ? (state as Record<string, unknown>) : {};
   }
 
-  const withInputs = (threadId: string, listed: ListedCard[]): Promise<CardWithInputs[]> =>
-    Promise.all(
-      listed.map(async (c) => {
-        const { source: _source, ...card } = c.card;
-        return { ...card, n: c.n, inputs: personInputs(await cardState(threadId, c)) };
-      }),
-    );
+  const readInputs = (threadId: string, listed: ListedCard[]) =>
+    Promise.all(listed.map(async (c) => withInputs(c, personInputs(await cardState(threadId, c)))));
 
   async function threadCards(threadId: string): Promise<CardWithInputs[]> {
-    return withInputs(threadId, await listCards(threadId));
+    return readInputs(threadId, await listCards(threadId));
   }
 
   /** A card by its number from the list, or by its stable id "<message>#<index>" (numbers shift once old cards leave the list). */
@@ -71,7 +72,7 @@ export function createCards(deps: { bb: BbPluginApi; checks: Checks }) {
       const listed = await listCards(threadId);
       const c = listed.find((x) => (typeof which === "number" ? x.n === which : `${x.card.message}#${x.card.index}` === which.replace(/^#/, "")));
       // The list just read answers a miss too: no second read of the thread's events.
-      if (!c) return { ok: false, error: listed.length ? `No card ${typeof which === "number" ? `#${which}` : which} here.\n${cardList(await withInputs(threadId, listed))}` : "No Iris cards in this thread yet." };
+      if (!c) return { ok: false, error: listed.length ? `No card ${typeof which === "number" ? `#${which}` : which} here.\n${cardList(await readInputs(threadId, listed))}` : "No Iris cards in this thread yet." };
       const current = await cardState(threadId, c);
       const plan = planInputs(c.card, current, values);
       if (!plan.ok) return plan;
@@ -82,9 +83,8 @@ export function createCards(deps: { bb: BbPluginApi; checks: Checks }) {
       if (!own.report.ok) return { ok: false, error: `The card errors with those values, so nothing was set.\n${formatReport(own.report)}` };
       const report = (await checks.checkSource(c.card.source, threadId, saved, own.asked)).text;
       await kv.set(c.key ?? pendingKey(threadId, c.card), plan.next);
-      bb.realtime.publish("iris-card-state", { threadId, item: `item:${c.card.message}#${c.card.language}#${c.card.index}` });
-      const { source: _source, ...card } = c.card;
-      return { ok: true, card: { ...card, n: c.n, inputs: saved }, changed: plan.changed, report };
+      bb.realtime.publish("iris-card-state", { threadId, item: c.card.item });
+      return { ok: true, card: withInputs(c, saved), changed: plan.changed, report };
     });
   }
 

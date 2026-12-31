@@ -1,13 +1,13 @@
-<sub>[Iris](../README.md) / [Docs](README.md) / Files and media</sub>
+<sub>[Iris](../README.md) / [Docs](README.md) / Files and media · [Local fork](../NOTICE)</sub>
 
 # Files and media
 
-Two things Iris does outside a card: it shows the screenshots and clips a reply links, and it opens data files from a file tab.
+Iris can show linked media above replies and render a saved card in a file tab.
 
 **On this page**
 
 - [Screenshots a reply links](#screenshots-a-reply-links)
-- [Open data files with Iris](#open-data-files-with-iris)
+- [Open a saved card](#open-a-saved-card)
 
 ## Screenshots a reply links
 
@@ -28,26 +28,13 @@ The details:
 - Nothing is read for replies that aren't on screen. Each reply's text is read once, by its message id, and remembered. Videos stream with byte ranges instead of loading whole.
 - Files load from the same places as every card: the thread's workspace, its thread storage and the thread storage of threads in the same project.
 
-## Open data files with Iris
+## Open a saved card
 
-Iris is an optional viewer under a file tab's **Open with** menu.
+A `.iris` file contains the markup you would put inside an Iris fence. Open one from the current thread’s workspace or storage to follow its contents as you edit it. **Open source in bb** switches to the built-in preview. If you previously chose a different file opener, select Iris from **Open with**.
 
-| File | Draws as |
-|---|---|
-| CSV, TSV, JSON Lines | [DataGrid](https://vburojevic.github.io/bb-plugin-iris/#/DataGrid) |
-| HAR | [Waterfall](https://vburojevic.github.io/bb-plugin-iris/#/Waterfall) |
-| `.cpuprofile` | [Flamegraph](https://vburojevic.github.io/bb-plugin-iris/#/Flamegraph) |
-| `lcov.info` | [Coverage](https://vburojevic.github.io/bb-plugin-iris/#/Coverage) |
-| JSON | [Json](https://vburojevic.github.io/bb-plugin-iris/#/Json) tree |
-| `.iris` | the card it holds, following the file as it changes |
+Iris registers only for `.iris`. It leaves your existing file preferences alone. An explicit host, a different workspace or a link to specific lines uses BB’s own preview. Inputs in the file tab belong to that thread and workspace. Old file-tab values without a thread identifier are left untouched and are never applied across projects.
 
-bb's own preview stays the default for each of these files:
-
-- At load, Iris sets bb's preview as the pick for any of them you haven't picked yet, once, and never changes a pick you made.
-- To make Iris the default for a type, pick it in Settings, Files, File openers.
-- bb doesn't tell a plugin which other plugins open a type. If another installed viewer was the Automatic default for one of these types, it becomes bb's preview too; pick that viewer again in the same place.
-
-A file too large to draw (over 8 MB, or 2 MB for JSON) says its size and offers bb's preview instead. Iris opens files that belong to a thread. Try the viewers on sample files in the [playground](https://vburojevic.github.io/bb-plugin-iris/#/play?open=test-runs.csv).
+For data files, use `load()` in a card. [Live data](live-data.md) covers the available sources.
 
 <br>
 

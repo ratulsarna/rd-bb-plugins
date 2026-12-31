@@ -1,4 +1,5 @@
 import type { CardRuntime } from "../core/program";
+import { MAX_STATE_KEY, MAX_STATE_READS } from "../core/cards";
 import { KeyedQueue } from "../shared/keyed-queue";
 
 type State = Record<string, unknown>;
@@ -10,22 +11,47 @@ type Storage = {
 
 const operations = new KeyedQueue();
 
+let batch: { keys: string[]; result: Promise<(State | null)[]> } | undefined;
+
+export function readCardState(key: string, load: (keys: string[]) => Promise<(State | null)[]>) {
+  if (!key || key.length > MAX_STATE_KEY) return Promise.reject(new Error("Invalid card state key"));
+  if (!batch) {
+    const keys: string[] = [];
+    const result = Promise.resolve().then(async () => {
+      if (batch?.keys === keys) batch = undefined;
+      const states = await load(keys);
+      if (states.length !== keys.length) throw new Error("Incomplete card state response");
+      return states;
+    });
+    batch = { keys, result };
+  }
+  const index = batch.keys.push(key) - 1;
+  const { result } = batch;
+  if (batch.keys.length === MAX_STATE_READS) batch = undefined;
+  return result.then((states) => states[index]);
+}
+
 export function cardState(key: string, storage: Storage) {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let pending: { snapshot: () => State; saved?: () => void } | undefined;
-  let loaded = false;
+  let retry: ((state: State) => void) | undefined;
+
+  async function load(apply: (state: State) => void) {
+    let state: State | null;
+    try {
+      state = await storage.read();
+    } catch {
+      retry = apply;
+      storage.report("Iris couldn’t load the saved values. Reconnect and edit again to retry.");
+      return false;
+    }
+    retry = undefined;
+    apply(state ?? {});
+    return true;
+  }
 
   function read(apply: (state: State) => void) {
-    return operations.run(key, async () => {
-      let state: State | null = null;
-      try {
-        state = await storage.read();
-        loaded = true;
-      } catch {
-        storage.report("Iris couldn't load this card's saved values.");
-      }
-      apply(state ?? {});
-    });
+    return operations.run(key, () => load(apply));
   }
 
   function flush() {
@@ -34,8 +60,8 @@ export function cardState(key: string, storage: Storage) {
     if (!edit) return;
     pending = undefined;
     return operations.run(key, async () => {
-      if (!loaded) {
-        storage.report("Iris didn't save changes because the previous values couldn't be loaded.");
+      if (retry && !(await load(retry))) {
+        pending ??= edit;
         return;
       }
       try {
@@ -70,7 +96,7 @@ export function bindInputs(runtime: CardRuntime, store: ReturnType<typeof cardSt
     else reset = true;
     const current = ++revision;
     store.save(
-      () => JSON.parse(JSON.stringify(runtime.snapshot())),
+      () => JSON.parse(JSON.stringify({ ...runtime.options.saved, ...runtime.snapshot() })),
       () => {
         if (current !== revision) return;
         edited.clear();
@@ -82,6 +108,7 @@ export function bindInputs(runtime: CardRuntime, store: ReturnType<typeof cardSt
   function restore() {
     return store.read((state) => {
       if (reset) return;
+      runtime.options.saved = state;
       let changed = false;
       for (const [key, value] of Object.entries(state)) {
         if (edited.has(key) || (!runtime.hasState(key) && !key.startsWith("@"))) continue;

@@ -1,12 +1,16 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The frontend <-> server contract. Both schemas run at the wire boundary.
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { MAX_STATE_KEY, MAX_STATE_READS } from "../core/cards";
 import type { ChangesResult, CommitsResult, EnvironmentsResult, PatchResult, PullRequestResult, ThreadsResult } from "../core/project";
 import type { GeocodeResult, PhotoResult, TileResult } from "../core/web";
 
 const json = z.unknown();
 /** Every thread id the frontend sends is bounded: bb's ids are short, and a key built from one stays short too. */
 const threadId = z.string().min(1).max(64);
+const stateKey = z.string().min(1).max(MAX_STATE_KEY);
+const savedState = z.record(z.string(), json);
 
 export const rpcContract = defineRpcContract({
   /** Reads a workspace or thread-storage file for load() and Snippet, parsed by extension unless raw; tail gives the end of a growing log as {text, size, truncated}. */
@@ -60,11 +64,11 @@ export const rpcContract = defineRpcContract({
   },
   /** A card's saved state (sliders, tabs, toggles), shared across devices. */
   state_get: {
-    input: z.object({ key: z.string().min(1).max(300) }),
-    output: z.object({ state: z.record(z.string(), json).nullable() }),
+    input: z.object({ keys: z.array(stateKey).min(1).max(MAX_STATE_READS) }),
+    output: z.array(savedState.nullable()),
   },
   state_set: {
-    input: z.object({ key: z.string().min(1).max(300), state: z.record(z.string(), json) }),
+    input: z.object({ key: stateKey, state: savedState }),
     output: z.object({ ok: z.boolean() }),
   },
   // Live project components. Each reads the card's own thread: its checkout, its project.

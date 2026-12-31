@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The media strip: thumbnails above an agent reply for the screenshots and clips it links, so a
 // reply that only links its proof still shows it. bb's message metadata slot gives the message's
 // ids; Iris's server reads the text once (server/strip.ts) and answers with stream URLs. A click

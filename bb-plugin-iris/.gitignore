@@ -1,12 +1,4 @@
+# Modified for Ratul's Iris fork. See NOTICE.
+!dist/
 dist/*
 !dist/lazy/
-node_modules/
-.DS_Store
-
-# Eval run output (the baseline is committed)
-evals/results/
-site-dist/
-readme-preview.html
-
-# Local security scan reports
-CLAUDE-SECURITY-*/

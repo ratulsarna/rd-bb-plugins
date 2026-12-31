@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The gallery's shell in the main bundle. The gallery itself (every component's
 // docs, examples and the React kit) is chunk "gallery", loaded when the panel
 // opens; this passes it the main bundle's own IrisBlock, mark and palette.
@@ -23,7 +24,6 @@ export function hasGalleryEntry(id: string): boolean {
 const HOST: GalleryHost = { IrisBlock, IrisMark, usePalette, raisedSurface };
 let loaded: GalleryChunk | null = null;
 
-/** brand: false drops Iris's own name and mark, for a host page (the public site) that already shows them. */
 export function GalleryPage(props: GalleryProps) {
   const [mod, setMod] = useState<GalleryChunk | null>(loaded);
   const [error, setError] = useState<string | null>(null);

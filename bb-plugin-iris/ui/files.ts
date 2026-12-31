@@ -1,8 +1,8 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Reading the thread's files from the frontend, through the plugin's server.
 import { useEffect, useRef, useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { RpcContract } from "../shared/rpc";
-import { DEMO_THREAD } from "./demo";
 import { useEnv } from "./env";
 import { LruMap } from "../core/lru";
 
@@ -87,16 +87,15 @@ export function stringLiterals(source: string): string[] {
   return out;
 }
 
-const direct = (src: string) => /^https:\/\//.test(src) || src.startsWith("data:image/");
+const direct = (src: string) => src.startsWith("https://") || src.startsWith("data:image/");
 
 /** What an image source resolves to: at once for URLs, later for files the server reads. */
 export function resolveImage(src: string, threadId: string | null, rpc: Pick<ReturnType<typeof useRpc<RpcContract>>, "call">, source: string): ImageState | Promise<ImageState> {
   // A remote image must be written out in the block: a URL built from data (a file, a plugin's
   // feed) would send that data to another server just by rendering.
-  if (/^https:\/\//.test(src) && !literalStrings(source).has(src)) return { status: "error", error: "a web image must be written out in full in the block, not built from data" };
+  if (src.startsWith("https://") && !literalStrings(source).has(src)) return { status: "error", error: "a web image must be written out in full in the block, not built from data" };
   if (direct(src)) return { status: "ok", url: src };
-  if (/^http:\/\//.test(src)) return { status: "error", error: "only https images load" };
-  if (!threadId && DEMO_THREAD) threadId = DEMO_THREAD;
+  if (src.startsWith("http://")) return { status: "error", error: "only https images load" };
   if (!threadId) return { status: "error", error: "files load only inside a thread" };
   const key = `${threadId}:${src}`;
   let p = imageCache.get(key);
@@ -175,7 +174,6 @@ export function useLoadedImages(srcs: string[]): ImageState[] {
       live = false;
       clearTimeout(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, env.threadId, rpc, env.source, n]);
   return states.key === key ? states.list : srcs.map((): ImageState => ({ status: "loading" }));
 }

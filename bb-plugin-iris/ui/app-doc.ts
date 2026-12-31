@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The documents iris-app and iris-react frames load. Pure strings, so the
 // security properties (policy first, nothing breaks out of a script) are
 // tested directly in tests/react-app.test.ts.
@@ -33,6 +34,9 @@ const BRIDGE = (storage: Record<string, string>, kind: AppKind, nonce: string) =
   // blur does not bubble, so a non-capturing listener on window fires only when the frame itself loses focus.
   addEventListener("blur", () => { handled = false; });
   addEventListener("keydown", (e) => { if (e.isTrusted && keyOf(e) === "Tab") handled = true; }, true);
+  addEventListener("keydown", (e) => {
+    if (e.isTrusted && keyOf(e) === "Escape" && !e.defaultPrevented) ask("exitFullscreen");
+  });
   addEventListener("click", (e) => {
     if (!e.isTrusted) return;
     if (detailOf(e) > 0) handled = true;
@@ -53,6 +57,15 @@ const BRIDGE = (storage: Record<string, string>, kind: AppKind, nonce: string) =
   };
   try { Object.defineProperty(window, "localStorage", { value: shim, configurable: true }); } catch {}
   window.iris = {
+    every: (ms, draw) => {
+      let frame, timer;
+      const queue = () => { frame = requestAnimationFrame(() => {
+        timer = setTimeout(queue, ms);
+        draw(Date.now());
+      }); };
+      queue();
+      return () => { clearTimeout(timer); cancelAnimationFrame(frame); };
+    },
     send: (text) => ask("action", { kind: "send", args: [String(text)] }),
     insert: (text) => ask("action", { kind: "insert", args: [String(text)] }),
     copy: (text) => ask("action", { kind: "copy", args: [String(text)] }),
@@ -88,7 +101,14 @@ const BRIDGE = (storage: Record<string, string>, kind: AppKind, nonce: string) =
   addEventListener("DOMContentLoaded", () => { if (document.body) ro.observe(document.body); size(); });`
   }
   addEventListener("load", size);
-  addEventListener("message", (e) => { if (e.source === parent && e.data && e.data.__irisTheme) { const s = document.getElementById("iris-theme"); if (s) s.textContent = e.data.__irisTheme; } });
+  addEventListener("message", (e) => {
+    if (e.source !== parent || !e.data) return;
+    if (e.data.__irisMeasure) { lastHeight = -1; size(); }
+    if (e.data.__irisTheme) {
+      const s = document.getElementById("iris-theme");
+      if (s) s.textContent = e.data.__irisTheme;
+    }
+  });
   document.addEventListener("click", (e) => {
     const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
     if (a) { e.preventDefault(); const h = a.getAttribute("href"); if (/^https:/.test(h)) ask("action", { kind: "openUrl", args: [h] }); }

@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // One Iris block: compiles the source as it streams, keeps a runtime for its
 // state, saves that state per card, refreshes live cards, and draws the frame
 // with its toolbar (open in panel, source, copy, reset).
@@ -6,13 +7,12 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import { isPluginSource, loadPluginData } from "../core/plugin-data";
 import type { Parsed } from "../core/data";
 import { isBbSource } from "../core/bb-data";
-import { experimental_copyToClipboard, experimental_saveFile, experimental_useAppPanel, useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
+import { experimental_copyToClipboard, experimental_saveFile, experimental_useAppPanel, useRpc } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { ElementNode } from "../core/ast";
 import { findComponent } from "../core/catalog/runtime";
 import { IrisError, toText } from "../core/evaluate";
 import { CardRuntime, compile, type LoadAnswer, type Program } from "../core/program";
-import { MAX_LINK_SOURCE, PLAYGROUND_URL, playLink } from "../shared/playground";
 import type { RpcContract } from "../shared/rpc";
 import { EnvContext, type IrisEnv, type IrisMode, useActions } from "./env";
 import { useSavedInputs } from "./use-card-state";
@@ -172,7 +172,7 @@ const BlockBody = memo(function BlockBody(props: BlockProps) {
   );
   const version = runtime.version;
 
-  useSavedInputs(runtime, threadId, streaming ? null : stateKey);
+  useSavedInputs(runtime, threadId, stateKey);
 
   // Live cards re-read their files while on screen.
   // A live Card re-reads every file; live components (LiveLog, LiveProgress) re-read
@@ -216,7 +216,6 @@ const BlockBody = memo(function BlockBody(props: BlockProps) {
   const env = useMemo<IrisEnv>(
     () => ({ runtime, palette, mode, threadId, source, streaming, fromFile: props.fromFile, submit: props.submit, viewImage: openImage, drawnImage, ...actions }),
     // runtime.version keeps consumers fresh after state changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [runtime, palette, mode, threadId, source, streaming, props.fromFile, props.submit, actions, openImage, drawnImage, version],
   );
 
@@ -302,15 +301,11 @@ function hasLiveCard(nodes: Program["nodes"]): boolean {
   return false;
 }
 
-/** The site itself draws this toolbar too; there the button would only reopen the page. */
-const ON_PLAYGROUND = typeof location !== "undefined" && PLAYGROUND_URL.startsWith(`${location.origin}/`);
-
 /** A pin keeps a thread storage path as $BB_THREAD_STORAGE/..., also when the card names it in full. */
 const sameFile = (pinned: string | undefined, file: string) => !!pinned && (pinned === file || (file.startsWith("/") && pinned.startsWith("$BB_THREAD_STORAGE/") && file.endsWith(pinned.slice("$BB_THREAD_STORAGE".length))));
 
 function Toolbar(p: { source: string; language: string; showSource: boolean; onToggleSource: () => void; canReset: boolean; onReset: () => void; threadId: string | null; streaming: boolean; fromFile?: boolean; file?: string }) {
   const panel = experimental_useAppPanel();
-  const navigate = useBbNavigate();
   const pinsRpc = useRpc<PinsContract>();
   const pins = usePins(p.threadId);
   const pinnable = p.threadId !== null && !p.streaming && !/-(app|react)$/.test(p.language);
@@ -339,17 +334,6 @@ function Toolbar(p: { source: string; language: string; showSource: boolean; onT
     setDrawing(true);
     void copyCardImage(root, titleOf(p.source)).finally(() => setDrawing(false));
   };
-  // The playground runs ```iris cards only; pages and apps need bb's sandbox bridge.
-  const shareable = !ON_PLAYGROUND && !p.streaming && p.language === "iris" && p.source.trim().length > 0 && p.source.length <= MAX_LINK_SOURCE;
-  const openInPlayground = () => {
-    if (!navigate.openUrl(PLAYGROUND_URL + playLink(p.source.trim()))) {
-      toast.error("bb couldn't open the playground link here");
-      return;
-    }
-    // A card's files and bb data stay on this machine; the playground draws it without them.
-    if (/\bload\(/.test(p.source)) toast("Opened in the playground. Files and bb data this card loads stay here, so it shows them as pending.");
-  };
-  // Every action sits behind one quiet ⋯, keep it and look at it first, then take it elsewhere.
   const items: MenuItem[] = [
     ...(p.canReset ? [{ id: "reset", icon: "rotate-ccw", label: "Reset inputs", run: p.onReset }, "separator" as const] : []),
     ...(pinnable ? [{ id: "pin", icon: pinned ? "pin-off" : "pin", label: pinned ? "Unpin" : "Pin beside the conversation", run: togglePin }] : []),
@@ -358,8 +342,6 @@ function Toolbar(p: { source: string; language: string; showSource: boolean; onT
     ...(imageable ? [{ id: "image", icon: drawing ? "loader-circle" : "image", label: "Copy as image", run: copyImage, disabled: drawing }] : []),
     { id: "copy", icon: "copy", label: "Copy source", run: () => void copy() },
     { id: "source", icon: "code", label: p.showSource ? "Hide source" : "Show source", run: p.onToggleSource },
-    "separator",
-    ...(shareable ? [{ id: "playground", icon: "external-link", label: "Open in the playground", run: openInPlayground }] : []),
   ];
   return (
     <div ref={here} className="iris-tools flex shrink-0 items-center">

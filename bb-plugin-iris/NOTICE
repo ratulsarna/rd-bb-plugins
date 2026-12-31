@@ -1,0 +1,13 @@
+Iris for BB
+Original work by Vedran Burojević and the Iris contributors
+https://github.com/vburojevic/bb-plugin-iris
+Upstream v1.22.0 at ba30298b7f50797384f7a96e7c5da11631aed3d1
+Apache License, Version 2.0 (see LICENSE)
+
+This directory is a modified distribution maintained in Ratul Sarna’s BB plugins
+repository. It includes local changes from bc00d02b225d39824a5c595c7b9198d30c56366e
+and further changes to the renderer, file and media handling, application frames,
+state storage, prompts, packaging, documentation, tests and development tools.
+Modified configuration files include package.json, package-lock.json,
+.oxlintrc.json and tsconfig.json. This fork generates the bundles and manifest
+under dist/lazy. It is maintained independently of the original project.

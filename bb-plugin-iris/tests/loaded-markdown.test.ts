@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -5,11 +6,7 @@ import { CardRuntime, compile } from "../core/program";
 import { EnvContext, type IrisEnv } from "../ui/env";
 import { renderNodes } from "../ui/render";
 
-// The website's stand-ins read the version its build defines.
-vi.hoisted(() => Object.assign(globalThis, { __IRIS_VERSION__: "0.0.0-test" }));
-// bb's Markdown, as a tag that holds the text it was given.
-vi.mock("@get-bb/plugin-sdk/app", async () => ({
-  ...(await import("../site/sdk-shim")),
+vi.mock("@get-bb/plugin-sdk/app", () => ({
   Markdown: ({ content }: { content: string }) => createElement("bb-markdown", null, content),
 }));
 

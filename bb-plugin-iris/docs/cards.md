@@ -1,4 +1,4 @@
-<sub>[Iris](../README.md) / [Docs](README.md) / Working with cards</sub>
+<sub>[Iris](../README.md) / [Docs](README.md) / Working with cards · [Local fork](../NOTICE)</sub>
 
 # Working with cards
 
@@ -10,7 +10,6 @@ What every card does in a thread, beyond its own content: how it fits narrow and
 - [Review a change](#review-a-change)
 - [Run a command](#run-a-command)
 - [Try the app](#try-the-app)
-- [Take a card to the browser](#take-a-card-to-the-browser)
 - [Tables at every width](#tables-at-every-width)
 - [Long lines](#long-lines)
 - [Markdown files](#markdown-files)
@@ -49,11 +48,6 @@ A command never runs by itself, and never twice from one confirmation. Reloading
 ## Try the app
 
 [AppPreview](https://vburojevic.github.io/bb-plugin-iris/#/AppPreview) shows a running web app in the card at phone, tablet and desktop size, with a field for the path. It loads after you click **Load**, from this machine's own addresses or an address written in the card.
-
-## Take a card to the browser
-
-- **Open in the web playground**, in a card's toolbar, opens it in the [playground](https://vburojevic.github.io/bb-plugin-iris/#/play), ready to edit and share. The card's source travels after the `#` in the link, so no server sees it. Files and bb data the card loads stay on your Mac, so they show as pending there.
-- **Iris: open the playground**, in bb's command palette, opens an empty editor.
 
 ## Tables at every width
 
@@ -97,7 +91,51 @@ A broken part shows a readable error with an **Ask to fix** button while the res
 
 ## Apps
 
-```` ```iris-react ```` and ```` ```iris-app ```` blocks run full React or HTML apps in a sandbox with no network, styled like native cards. What the sandbox allows, and when a page may send a message, is on [Security](security.md#pages-and-apps).
+Use **Open app full screen** at the top right. **Exit full screen** or Escape returns to the same app. Insert closes full screen and focuses the thread’s composer. Any Send request shows its text for confirmation outside the frame.
+
+Apps start near the viewport once a reply finishes. A waiting picker starts immediately. For visual timers, `const stop = window.iris.every(1000, now => draw(now))` draws on an animation frame with the current wall-clock time in milliseconds. Call `stop()` to cancel. In React, return the stop function from an effect. Browser animation frames can pause offscreen, so compute elapsed time from a timestamp. Native `setInterval` keeps its usual behavior.
+
+Store persistent values with `localStorage.setItem` or the React kit’s `useStored`. BB can unmount a message as you scroll. Ordinary JavaScript variables, unsaved form values and plain React state only live while that app stays mounted.
+
+Both kinds of app run in sandboxed frames. The thread’s agent can read saved app data. See [page permissions](security.md#pages-and-apps) and the [limit on navigation](security.md#known-limit). Keep secrets out of apps.
+
+### HTML example
+
+An agent can put this clock in a reply. It reads the system time on each update, so it catches up when you scroll back. The button appends the displayed time to your draft.
+
+````markdown
+```iris-app
+<output id="clock"></output>
+<button>Add time to draft</button>
+<script>
+  const clock = document.getElementById("clock");
+  iris.every(1000, now => { clock.textContent = new Date(now).toLocaleTimeString(); });
+  document.querySelector("button").onclick = () => iris.insert("Observed at " + clock.textContent);
+</script>
+```
+````
+
+### React example
+
+This estimate uses the React kit. Change the slider, let the value save, then reopen the thread. The seat count and price should come back together.
+
+````markdown
+```iris-react
+import { Button, Card, Slider, Text, iris, useStored } from "iris";
+
+export default function Estimate() {
+  const [seats, setSeats] = useStored("seats", 8);
+  const quote = seats + " seats for $" + seats * 15 + " per month";
+  return (
+    <Card title="Team plan">
+      <Slider label="Seats" min={1} max={40} value={seats} onChange={setSeats} />
+      <Text>{quote}</Text>
+      <Button onClick={() => iris.insert(quote)}>Add to draft</Button>
+    </Card>
+  );
+}
+```
+````
 
 <br>
 

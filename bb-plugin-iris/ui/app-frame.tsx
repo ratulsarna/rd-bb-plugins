@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // ```iris-app and ```iris-react blocks, run in a sandboxed iframe with no
 // network. An iris-app block is a full HTML page; an iris-react block is a
 // TSX module, compiled here by a pure string transform (sucrase, from an
@@ -6,8 +7,10 @@
 // composer or answer a waiting picker, and localStorage is kept per card on
 // the plugin's server. Nothing the agent wrote ever runs in this document.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCardState } from "./use-card-state";
+import { useReachedViewport } from "./timers";
+import { AppSurface, exitFullscreen, fullscreenSurface } from "./app-surface";
 import { toast } from "sonner";
 import { CardRuntime, compile } from "../core/program";
 import type { AppProblem } from "../core/react-kit-meta";
@@ -79,10 +82,10 @@ function wireText(value: unknown): string | null {
 
 let lastNotice = -Infinity;
 /** Says why a click in a page did nothing, at most every few seconds. */
-function denied(why: Gate) {
+function denied(why: Gate, notify: (message: string) => void) {
   if (why === "ok" || performance.now() - lastNotice < 4000) return;
   lastNotice = performance.now();
-  toast(
+  notify(
     why === "unsupported"
       ? "This browser can't confirm a click inside the card, so the card can't act on its own. Copy the text or answer in chat instead."
       : why === "spent"
@@ -123,17 +126,55 @@ type Prepared = { doc: string; nonce: string } | { problems: AppProblem[] } | nu
 /** A fresh value per page, so only that page's bridge can hand over its port. */
 const newNonce = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Math.random()}${performance.now()}`);
 
-export function AppFrame({ source, streaming, threadId, stateKey, submit, kind = "html" }: { source: string; streaming: boolean; threadId: string | null; stateKey: string | null; submit?: (v: unknown) => void; kind?: AppKind }) {
-  const palette = usePalette();
-  const store = useCardState(stateKey);
-  const frame = useRef<HTMLIFrameElement | null>(null);
+interface AppFrameProps {
+  source: string;
+  streaming: boolean;
+  threadId: string | null;
+  stateKey: string | null;
+  submit?: (v: unknown) => void;
+  kind?: AppKind;
+}
+
+function Placeholder({ kind, streaming, failed }: Pick<AppFrameProps, "kind" | "streaming"> & { failed?: boolean }) {
+  return (
+    <section className="iris-card relative overflow-hidden rounded-[14px] bg-card shadow-[0_0_0_1px_var(--border)]" data-state={streaming ? "live" : "done"}>
+      <i className="iris-edge" aria-hidden />
+      <div className="flex h-40 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+        <Glyph name={kind === "react" ? "code" : "app-window"} size={18} />
+        {streaming ? "The app starts when the reply finishes" : failed ? "The app didn't compile" : "Loading"}
+      </div>
+    </section>
+  );
+}
+
+export function AppFrame(props: AppFrameProps) {
   const host = useRef<HTMLDivElement | null>(null);
+  const near = useReachedViewport(host, !props.submit, "240px 0px", 120);
+  return (
+    <div ref={host} data-iris-root="" className="iris-root my-2 min-w-0">
+      {near && !props.streaming
+        ? <RunningApp {...props} host={host} />
+        : <Placeholder kind={props.kind} streaming={props.streaming} />}
+    </div>
+  );
+}
+
+function RunningApp({ source, threadId, stateKey, submit, kind = "html", host }: AppFrameProps & { host: React.RefObject<HTMLDivElement | null> }) {
+  const palette = usePalette();
+  const frame = useRef<HTMLIFrameElement | null>(null);
+  const [notice, setNotice] = useState("");
+  const notify = useCallback((message: string) => {
+    if (fullscreenSurface(frame.current)) setNotice(message);
+    else toast.error(message);
+  }, []);
+  const store = useCardState(stateKey, notify);
   const [height, setHeight] = useState(kind === "react" ? 0 : 320);
   const [errors, setErrors] = useState<AppProblem[]>([]);
   // The page reports its height as soon as its script runs. When it never does, this client
   // can't run the page (some hosts block scripts in frames), so the person sees why instead of a blank box.
   const [alive, setAlive] = useState(false);
   const [stuck, setStuck] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
   const [storage, setStorage] = useState<Record<string, string> | null>(stateKey ? null : {});
   const [chunk, setChunk] = useState<ReactChunk | Error | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -152,22 +193,24 @@ export function AppFrame({ source, streaming, threadId, stateKey, submit, kind =
   const actions = useActions({ runtime, threadId, submit });
   // A page's pictures come from the page, so they stay among themselves, out of the thread's collection.
   const { open: viewImage, viewer, drawn: drawnImage } = useImageViewer({ threadId: null, here: "This page", el: () => host.current, images: () => [] });
-  const env = useMemo<IrisEnv>(() => ({ runtime, palette, mode: "fence", threadId, source, streaming, submit, viewImage, drawnImage, ...actions }), [runtime, palette, threadId, source, streaming, submit, viewImage, drawnImage, actions]);
+  const env = useMemo<IrisEnv>(() => ({ runtime, palette, mode: "fence", threadId, source, streaming: false, submit, viewImage, drawnImage, ...actions }), [runtime, palette, threadId, source, submit, viewImage, drawnImage, actions]);
 
   useEffect(() => {
-    if (!store) return;
+    if (!store || readFailed) return;
     let active = true;
     void store.read((state) => {
       if (active) setStorage(pageStorage(state.storage) ?? {});
+    }).then((loaded) => {
+      if (!loaded && active) setReadFailed(true);
     });
     return () => {
       active = false;
       void store.flush();
     };
-  }, [store]);
+  }, [store, readFailed]);
 
   useEffect(() => {
-    if (kind !== "react" || streaming || chunk) return;
+    if (kind !== "react" || chunk) return;
     let live = true;
     loadReact().then(
       (m) => live && setChunk(m),
@@ -176,10 +219,10 @@ export function AppFrame({ source, streaming, threadId, stateKey, submit, kind =
     return () => {
       live = false;
     };
-  }, [kind, streaming, chunk]);
+  }, [kind, chunk]);
 
   const prepared = useMemo<Prepared>(() => {
-    if (streaming || !storage) return null;
+    if (!storage) return null;
     const el = host.current ?? document.body;
     const theme = themeCss(el, palette);
     const nonce = newNonce();
@@ -190,8 +233,7 @@ export function AppFrame({ source, streaming, threadId, stateKey, submit, kind =
     if (!compiled.ok) return { problems: compiled.problems };
     return { doc: buildReactDoc(chunk.runtime, compiled.code, theme, storage, chunk.css, nonce), nonce };
     // The theme is pushed live below; rebuilding the page would reset it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, streaming, storage === null, kind, chunk]);
+  }, [source, storage === null, kind, chunk]);
 
   const doc = prepared && "doc" in prepared ? prepared.doc : null;
   const nonce = prepared && "doc" in prepared ? prepared.nonce : null;
@@ -203,6 +245,7 @@ export function AppFrame({ source, streaming, threadId, stateKey, submit, kind =
     pendingRef.current = null;
     reported.current = false;
     setPending(null);
+    setNotice("");
   }, [doc]);
 
   useEffect(() => {
@@ -238,19 +281,18 @@ export function AppFrame({ source, streaming, threadId, stateKey, submit, kind =
   useLayoutEffect(() => {
     const el = frame.current;
     if (!doc || !el) return;
-    let first = true;
     let port: MessagePort | null = null;
     const onFirst = (e: MessageEvent) => {
       if (e.source !== el.contentWindow || !e.data || e.data.__iris !== true) return;
-      const isFirst = first;
-      first = false;
-      if (!isFirst || e.data.type !== "port" || e.data.data !== nonce || !e.ports[0]) return;
+      removeEventListener("message", onFirst);
+      if (e.data.type !== "port" || e.data.data !== nonce || !e.ports[0]) return;
       port = e.ports[0];
       clicks.reporting(el);
       port.onmessage = (ev: MessageEvent) => {
         const m = ev.data as PageMessage | null;
         if (!m || typeof m.type !== "string") return;
         if (m.type === "input") clicks.frameInput(el);
+        else if (m.type === "exitFullscreen") exitFullscreen(el);
         else handleRef.current?.(m, null);
       };
     };
@@ -279,6 +321,7 @@ export function AppFrame({ source, streaming, threadId, stateKey, submit, kind =
     const handle = ({ type, data }: PageMessage, from: Window | null) => {
       if (type === "height") {
         setAlive(true);
+        if (fullscreenSurface(frame.current)) return;
         latestHeight.current = Math.max(kind === "react" ? 24 : 80, Math.min(1600, Number(data) || 0));
         // While a request waits, the page can't resize itself to slide the bar under the pointer.
         if (!pendingRef.current) setHeight(latestHeight.current);
@@ -299,7 +342,7 @@ export function AppFrame({ source, streaming, threadId, stateKey, submit, kind =
         const once = (message: string) => {
           if (reported.current) return;
           reported.current = true;
-          actions.report(new Error(message));
+          notify(message);
         };
         if (type === "submit" && !submit) return once("iris.submit() works only inside an iris_ask picker");
         // A real click inside the page counts even right after "Don't send"; only unprompted requests wait.
@@ -328,38 +371,36 @@ export function AppFrame({ source, streaming, threadId, stateKey, submit, kind =
         // Refused quietly: the page's own handler may have used this click already.
         if (gate(frame.current) !== "ok") return;
         const list = shots.images.map((im, k): ViewerImage => ({ src: `page:${k}`, url: im.src, alt: im.alt || `Image ${k + 1}`, caption: im.alt || undefined }));
+        exitFullscreen(frame.current);
         viewImage(list[shots.index], list);
       } else if (type === "action") {
         // A page can't copy, insert or open anything on its own, only in answer to a click.
         const a = pageAction(data);
         if (!a) return;
         const g = gate(frame.current);
-        if (g !== "ok") return denied(g);
+        if (g !== "ok") return denied(g, notify);
+        if (a.kind === "insert") exitFullscreen(frame.current);
         actions.perform([{ $iris: "action", kind: a.kind, args: [a.text] }]);
       } else if (type === "storage" && store) {
         const snapshot = pageStorage(data);
         if (snapshot) store.save(() => ({ storage: snapshot }));
-        else toast.error("Iris couldn't save this app's storage. Check its size and values.");
+        else notify("Iris couldn't save this app's storage. Check its size and values.");
       }
     };
     addEventListener("message", onMessage);
     return () => {
       removeEventListener("message", onMessage);
     };
-  }, [actions, store, submit, kind, viewImage]);
+  }, [actions, store, submit, kind, viewImage, notify]);
 
+  const askToFix = (text: string) => {
+    exitFullscreen(frame.current);
+    actions.perform([{ $iris: "action", kind: "insert", args: [text] }]);
+  };
   const title = titleOf(source);
-  const placeholder = (
-    <section className="iris-card relative overflow-hidden rounded-[14px] bg-card shadow-[0_0_0_1px_var(--border)]" data-state={streaming ? "live" : "done"}>
-      <i className="iris-edge" aria-hidden />
-      <div className="flex h-40 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
-        <Glyph name={kind === "react" ? "code" : "app-window"} size={18} />
-        {streaming ? "The app starts when the reply finishes" : prepared && "problems" in prepared ? "The app didn't compile" : "Loading"}
-      </div>
-    </section>
-  );
   const iframe = doc ? (
     <iframe
+      key={nonce}
       ref={frame}
       title={title}
       srcDoc={doc}
@@ -370,28 +411,38 @@ export function AppFrame({ source, streaming, threadId, stateKey, submit, kind =
     />
   ) : null;
 
+  const app = !iframe ? null : kind === "react" ? (
+    <div className="-mx-0.5 min-w-0">{iframe}</div>
+  ) : (
+    <section className="iris-card relative overflow-hidden rounded-[14px] bg-card shadow-[0_0_0_1px_var(--border)]" data-state="done">
+      <i className="iris-edge" aria-hidden />
+      {iframe}
+    </section>
+  );
+
   return (
     <EnvContext.Provider value={env}>
-      <div ref={host} data-iris-root="" className="iris-root my-2 min-w-0">
-        {kind === "react" && iframe ? (
-          // The app draws its own cards; the frame itself has no chrome, so they read as native ones.
-          <div className="-mx-0.5 min-w-0">{iframe}</div>
-        ) : iframe ? (
-          <section className="iris-card relative overflow-hidden rounded-[14px] bg-card shadow-[0_0_0_1px_var(--border)]" data-state="done">
-            <i className="iris-edge" aria-hidden />
-            {iframe}
-          </section>
-        ) : (
-          placeholder
+      <AppSurface app={app}>
+        {readFailed ? (
+          <div role="alert" className="iris-error flex items-center gap-2 p-3 text-sm">
+            Couldn’t load this app’s saved data.
+            <button type="button" className="underline" onClick={() => setReadFailed(false)}>Retry</button>
+          </div>
+        ) : !iframe && <Placeholder kind={kind} streaming={false} failed={!!prepared && "problems" in prepared} />}
+        {notice && (
+          <div role="alert" className="flex items-center justify-between gap-3 bg-muted p-3 text-sm">
+            {notice}
+            <button type="button" className="underline" onClick={() => setNotice("")}>Dismiss</button>
+          </div>
         )}
         {pending ? (
           <ConfirmBar
-            // A new request mounts a new bar, so it never shows new text with the old bar's armed state.
             key={pending.at}
             pending={pending}
             app={kind === "react" ? "app" : "page"}
             onSend={() => {
               ask(null);
+              exitFullscreen(frame.current);
               pending.run();
             }}
             onCancel={() => ask(null, 3000)}
@@ -406,9 +457,9 @@ export function AppFrame({ source, streaming, threadId, stateKey, submit, kind =
           </div>
         ) : null}
         {shown.map((p, k) => (
-          <AppError key={k} problem={p} kind={kind} fix={!streaming && threadId !== null && !submit ? (text) => actions.perform([{ $iris: "action", kind: "insert", args: [text] }]) : null} />
+          <AppError key={k} problem={p} kind={kind} fix={threadId !== null && !submit ? askToFix : null} />
         ))}
-      </div>
+      </AppSurface>
       {viewer}
     </EnvContext.Provider>
   );

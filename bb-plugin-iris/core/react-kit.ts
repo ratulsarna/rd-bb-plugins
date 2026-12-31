@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // ```iris-react blocks: a TSX module whose default export is a React
 // component, run in the same sandboxed frame as ```iris-app with Iris's own
 // primitives. This file is the single description of that kit: the agent's
@@ -285,7 +286,7 @@ export const KIT_HELPERS = {
   useStored: "useStored(key, initial): like useState, but the value is saved with the card and comes back when the chat reloads.",
   useTheme: "useTheme(): { series: string[] (chart colors), tone: { neutral, info, good, warn, bad }, dark: boolean }, live with the theme.",
   fmt: 'fmt(value, format): formats a number the way the components do, e.g. fmt(0.42, "percent").',
-  iris: "iris.insert(text) / iris.send(text) / iris.copy(text) / iris.openUrl(url) / iris.submit(value): the bridge; each works only from a click, and send and submit first show the person the exact text to confirm.",
+  iris: "Call iris.insert(text), iris.copy(text) or iris.openUrl(url) from a click. iris.send(text) asks for confirmation. In a waiting picker, call iris.submit(value) from a click to answer.",
 } as const;
 
 function kitReference(k: KitSpec): string {
@@ -297,13 +298,14 @@ function kitReference(k: KitSpec): string {
 export function reactGuide(fence = "iris-react"): string {
   const example = KIT.find((k) => k.name === "Slider")!.example;
   return `# \`\`\`${fence}: React apps with Iris inside
-A \`\`\`${fence} block holds one TSX module. Its default export is a React component; Iris compiles and runs it in a sandboxed frame with no network, in the person's theme. Use it when an app needs real state or logic (games, simulators, editors, calculators with many parts); plain cards stay \`\`\`iris and canvas or WebGL pages stay \`\`\`iris-app.
+A \`\`\`${fence} block holds one TSX module. Its default export is a React component; Iris compiles and runs it in a sandboxed frame in the person's theme. Keep secrets out. Use it when an app needs real state or logic (games, simulators, editors, calculators with many parts); plain cards stay \`\`\`iris and canvas or WebGL pages stay \`\`\`iris-app.
 
 ## Rules
 - Imports: hooks from "react", components and helpers from "iris", icons from "lucide-react" (any Lucide name, drawn in Iris's style). Nothing else loads: no fetch, no npm packages, no external CSS or fonts.
 - TypeScript and JSX are fine; types are stripped, not checked.
 - Style with the components first; they match the native Iris cards. For your own elements use inline styles with the theme's CSS variables: --background --foreground --card --muted --muted-foreground --border --primary --radius --font-sans --font-mono, series colors --iris-1..8, tones --iris-good --iris-warn --iris-bad --iris-info.
 - State lives in useState; useStored(key, initial) keeps it with the card across reloads.
+- For visual clocks, useEffect(() => iris.every(1000, setNow), []). The callback gets the current time in milliseconds on an animation frame. It can pause offscreen. The return value stops the timer.
 - A compile or runtime error shows under the app with its line and an Ask to fix button.
 
 ## Helpers from "iris"

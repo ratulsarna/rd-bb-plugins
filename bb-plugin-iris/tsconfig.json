@@ -26,7 +26,6 @@
     "resolveJsonModule": true
   },
   "include": [
-    "site",
     "server.ts",
     "app.tsx",
     "bb-source.ts",
@@ -38,6 +37,7 @@
     "ui",
     "shared",
     "tests",
-    "evals"
+    "bench",
+    "scripts/bench-stream.ts"
   ]
 }

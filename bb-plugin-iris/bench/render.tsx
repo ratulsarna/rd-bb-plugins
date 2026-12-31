@@ -1,11 +1,10 @@
-// Browser render benchmark, run by scripts/bench-render.mjs against the built site.
-// Scenarios (?s=): "stream" streams a large card the way a reply does; "many" mounts every
-// catalog example at once; results land on window.__bench as React Profiler totals.
+// Modified for Ratul's Iris fork. See NOTICE.
 import { Profiler, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ComposerBridge } from "../ui/composers";
-import { changeDraft } from "./sdk";
+import { changeDraft, composer } from "./sdk";
 import { CATALOG } from "../core/catalog";
+import { AppFrame } from "../ui/app-frame";
 import { IrisBlock } from "../ui/block";
 
 type Bench = { commits: number; renderMs: number; done: boolean; wallMs: number };
@@ -35,7 +34,6 @@ function Stream() {
       bench.done = true;
       return;
     }
-    // About 40 characters every 16 ms: a fast model's stream.
     const t = setTimeout(() => {
       if (len < src.length) setLen((l) => Math.min(src.length, l + 40));
       else {
@@ -55,7 +53,6 @@ function Stream() {
   );
 }
 
-// A card people drag: a slider beside a 300-row table, a chart and 20 metrics.
 const INTERACT = `<state k={1} />
 <Card title="Interact">
   <Slider bind="k" min={1} max={200} label="K" />
@@ -68,50 +65,34 @@ const INTERACT = `<state k={1} />
 const HOVER = `<Card title="Hover">
   <Chart type="bar" data={[${Array.from({ length: 200 }, (_, i) => `{ x: "d${i}", y: ${(i * 37) % 101} }`).join(", ")}]} x="x" y="y" height={260} />
 </Card>`;
-function Hover() {
-  useEffect(() => {
-    requestAnimationFrame(() => setTimeout(() => (bench.done = true), 0));
-  }, []);
-  return (
-    <div style={{ width: 720 }}>
-      <IrisBlock source={HOVER} streaming={false} threadId={null} mode="fence" stateKey={null} />
-    </div>
-  );
-}
+type Example = { source: string; kind?: "html" | "react" };
 
-function Interact() {
-  useEffect(() => {
-    requestAnimationFrame(() => setTimeout(() => (bench.done = true), 0));
-  }, []);
-  return (
-    <div style={{ width: 720 }}>
-      <IrisBlock source={INTERACT} streaming={false} threadId={null} mode="fence" stateKey={null} />
-    </div>
-  );
-}
-
-function Many() {
+function Examples() {
   const n = Number(params.get("n") ?? 40);
-  const examples = CATALOG.map((c) => c.example).filter((e): e is string => typeof e === "string").slice(0, n);
+  const examples: Example[] = scenario === "examples" ? (window as unknown as { examples: Example[] }).examples
+    : scenario === "interact" ? [{ source: INTERACT }]
+    : scenario === "hover" ? [{ source: HOVER }]
+    : CATALOG.map((c) => c.example).filter((e): e is string => typeof e === "string").slice(0, n).map((source) => ({ source }));
   useEffect(() => {
     requestAnimationFrame(() => setTimeout(() => (bench.done = true), 0));
   }, []);
   return (
-    <div style={{ width: 720 }}>
-      {examples.map((s, k) => (
-        <IrisBlock key={k} source={s} streaming={false} threadId={null} mode="fence" stateKey={null} />
-      ))}
+    <div style={{ width: scenario === "examples" ? "100%" : 720 }}>
+      {examples.map(({ source, kind }, k) => kind
+        ? <AppFrame key={k} source={source} streaming={false} threadId={composer.scope.threadId} stateKey={null} kind={kind} />
+        : <IrisBlock key={k} source={source} streaming={false} threadId={null} mode="fence" stateKey={null} />
+      )}
     </div>
   );
 }
 
-Object.assign(window, { changeDraft });
+Object.assign(window, { changeDraft, composer });
 const t0 = performance.now();
 const root = createRoot(document.getElementById("root")!);
 root.render(
   <Profiler id="bench" onRender={onRender}>
     <ComposerBridge />
-    {scenario === "many" ? <Many /> : scenario === "interact" ? <Interact /> : scenario === "hover" ? <Hover /> : <Stream />}
+    {scenario === "stream" ? <Stream /> : <Examples />}
   </Profiler>,
 );
 const tick = () => {

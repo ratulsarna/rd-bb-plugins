@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Clocks that rest when nobody can see them. A ticking card (an "updated 4 s ago" line, a timer,
 // a blinking comparison) stops while the window is hidden, while its element is scrolled away,
 // and while the caller says it's done; it catches up with one tick the moment it shows again.
@@ -35,6 +36,38 @@ export class PausableTicker {
 }
 
 const docVisible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
+
+export function useReachedViewport(ref: RefObject<Element | null>, defer: boolean, margin = "600px", settleMs = 0) {
+  const [reached, setReached] = useState(false);
+  useEffect(() => {
+    if (reached || !defer) return;
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return setReached(true);
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = (event?: Event) => {
+      if (event?.target instanceof Node && !event.target.contains(el)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => setReached(true), settleMs);
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      document.removeEventListener("scroll", schedule, true);
+    };
+    const options = { rootMargin: margin, scrollMargin: margin };
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.at(-1)?.isIntersecting) return cancel();
+      if (!settleMs) return setReached(true);
+      document.addEventListener("scroll", schedule, true);
+      schedule();
+    }, options);
+    observer.observe(el);
+    return () => {
+      cancel();
+      observer.disconnect();
+    };
+  }, [ref, defer, reached, margin, settleMs]);
+  return !defer || reached;
+}
 
 /** Whether the window shows (false while it's in the background or minimized). */
 export function usePageVisible(): boolean {

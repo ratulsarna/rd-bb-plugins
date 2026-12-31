@@ -1,4 +1,4 @@
-<sub>[Iris](../README.md) / [Docs](README.md) / Pins</sub>
+<sub>[Iris](../README.md) / [Docs](README.md) / Pins · [Local fork](../NOTICE)</sub>
 
 # Pins, alerts and the status card
 
@@ -41,8 +41,6 @@ The thread's agent can pin too, for a status it keeps current.
 ## The status card
 
 "Is it all done?" gets answered by looking.
-
-<a href="https://vburojevic.github.io/bb-plugin-iris/#/ThreadStatus"><picture><source media="(prefers-color-scheme: dark)" srcset="atlas/dark/ThreadStatus.webp"><img src="atlas/light/ThreadStatus.webp" width="412" alt="ThreadStatus: the thread's state, what waits on you, the agent's steps with the current one marked, and an ETA"></picture></a>
 
 The agent calls `iris_status` once with its steps, the current one, an ETA with what it rests on, and a one-line note. The call pins the thread's status card, or updates it in place. Later calls change only the fields they name.
 

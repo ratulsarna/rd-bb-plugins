@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Variants (chunk "review"): one of several design directions shown large, with a switcher to flip between them.
 // The bound state always holds the variant on screen, so in an iris_ask picker <Submit /> sends it.
 
@@ -116,7 +117,7 @@ export function VariantsView({ props, node, scope }: ViewProps) {
       <div className="mt-2.5 min-w-0" aria-label={`Preview of ${shown.label}`}>
         {shown.html ? (
           <div className="-my-2">
-            <AppFrame key={active} source={shown.html} streaming={env.streaming} threadId={env.threadId} stateKey={null} kind="html" />
+            <AppFrame source={shown.html} streaming={env.streaming} threadId={env.threadId} stateKey={null} kind="html" />
           </div>
         ) : (
           <div key={active} className="flex min-w-0 flex-col gap-3 rounded-[14px] p-3 shadow-[0_0_0_1px_var(--border)]">

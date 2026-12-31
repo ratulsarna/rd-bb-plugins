@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Hostile input that used to make a regex backtrack: each case must finish quickly.
 import { describe, expect, it } from "vitest";
 import { readAudit } from "../core/a11y";
@@ -6,7 +7,6 @@ import { svgSize } from "../core/files";
 import { placeholders } from "../core/l10n";
 import { parse } from "../core/parse";
 import { parseCaptions } from "../core/players";
-import { highlight } from "../site/editor";
 
 // A backtracking blowup on these sizes takes seconds; the bound leaves room for a busy machine.
 const fast = (fn: () => unknown, ms = 1000) => {
@@ -27,5 +27,4 @@ describe("slow-input guards", () => {
     expect(readBytes("12 MB")).toBe(12 * 1024 * 1024);
   });
   it("an SVG opening tag that never ends", () => fast(() => svgSize(`<svg ${"<svg ".repeat(50_000)}`)));
-  it("the site highlighter on unclosed strings", () => fast(() => highlight(`"${'a"'.repeat(1)}${'"x'.repeat(30_000)}`)));
 });

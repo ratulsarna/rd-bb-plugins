@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Small bounded caches the server shares. Every map that grows with threads, files or answers
 // goes through one of these, so a long-running bb never accumulates entries it will not read again.
 

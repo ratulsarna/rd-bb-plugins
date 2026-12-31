@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // A compiled Iris block and the runtime one card instance uses: its state,
 // its derived values, its file loads, and the interpreter they share.
 

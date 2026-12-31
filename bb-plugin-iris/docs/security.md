@@ -1,4 +1,4 @@
-<sub>[Iris](../README.md) / [Docs](README.md) / Security</sub>
+<sub>[Iris](../README.md) / [Docs](README.md) / Security · [Local fork](../NOTICE)</sub>
 
 # Security
 
@@ -49,7 +49,7 @@ Cards make no network requests of their own. A web image or media file loads onl
 
 The same goes for images in Markdown. Text a card loads or builds from data, such as a README, draws as Markdown, but its images become links, its HTML keeps only plain formatting tags, and a Mermaid diagram that names an address, an image or HTML shows as code. Images you see in a card's text were typed in the block.
 
-With `webLookups` on (the default), Iris's server looks up map places and tiles (OpenStreetMap, Photon) and photos (Wikimedia Commons) for `<Map>` and `<PhotoSearch>`, so the place names and search words written in those cards reach those services. Turn `webLookups` off to keep every card offline ([Settings](settings.md)).
+With `webLookups` on (the default), Iris's server looks up map places and tiles (OpenStreetMap, Photon) and photos (Wikimedia Commons) for `<Map>` and `<PhotoSearch>`, so the place names and search words written in those cards reach those services. Turn `webLookups` off to disable those services ([Settings](settings.md)).
 
 ## Pages and apps
 
@@ -58,6 +58,8 @@ With `webLookups` on (the default), Iris's server looks up map places and tiles 
 - Sending a message never happens from the page alone: Iris shows the exact text in a bar outside the frame, and only a click on its Send button sends it.
 - A picker answer goes back at once only right after a click inside the page; any other answer waits in that bar.
 - Insert, copy and open a link act only right after a click inside the page.
+
+Iris saves a thread app’s `localStorage` with its card in BB. The React helper `useStored` writes there too. The thread’s agent can read these values through [`iris_cards`](agents.md#read-back-what-the-person-set-and-set-it), even if you never press Send. Keep secrets out of the app.
 
 ## Commands
 
@@ -83,7 +85,7 @@ With `webLookups` on (the default), Iris's server looks up map places and tiles 
 
 **Afterwards.** The command runs in a new terminal of the thread, visible in bb's terminal panel. The card reads the end of its output and draws it as text. Stop sends Ctrl-C, and Force stop closes the terminal. Neither undoes what the command already did.
 
-On the website, and anywhere without a bb thread, a Command offers only Copy, and its Run button is off.
+Outside a bb thread, a Command offers only Copy, and its Run button is off.
 
 > [!IMPORTANT]
 > Iris points out a few things it recognizes, such as deleting files or piping a download into a shell. No warning does not mean a command is safe. Read it as you would before pasting it into a terminal.
@@ -110,7 +112,7 @@ This can't take a value back out of the block: the agent's reply still holds the
 ## Known limit
 
 > [!NOTE]
-> A sandboxed page can still navigate itself, so it could send away data it already holds. It never holds anything the agent didn't put in the block.
+> A sandboxed page can still navigate itself, so it could send away data it already holds. A page also sees the values you enter and its saved app data. Keep secrets out of apps.
 
 <br>
 

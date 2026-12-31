@@ -3,9 +3,9 @@ name: iris
 description: Iris draws live, interactive UI in bb chat from ```iris blocks (JSX-style markup), ```iris-react apps (TSX with Iris's own components) and ```iris-app HTML pages. Use when writing or debugging an Iris card, checking one with iris_check or `bb iris check`, asking a rich question with iris_ask, keeping a card in a file (::iris{file}), setting a card's inputs, checking a plugin's data feed, or changing the Iris plugin's settings.
 ---
 
-# Iris
+# Iris for BB (local fork)
 
-Iris renders ```iris blocks in assistant replies as live UI in the person's bb theme. The syntax and the components cards use are in your instructions; iris_docs or `bb iris docs <Name>` gives any component's props, and iris_docs with a query finds one by keyword.
+BB renders `iris` blocks in replies as live cards. Use `bb iris docs Index` or `iris_docs` with `components: ["Index"]` to find component names. Ask for a component by name to see its props and a working example.
 
 ## Commands
 - `bb iris check <file>`: validates a block and prints an outline of what the person will see, reading the thread's files, bb data and plugin: feeds when run from a thread. Exit 1 on errors.
@@ -47,16 +47,23 @@ Write a card's markup to a file (for example `$BB_THREAD_STORAGE/status.iris`) a
 
 ## Settings (`bb plugin config iris`)
 - `mediaStrip`: off by default. Turn on Show linked screenshots for thumbnails above replies.
-- `stance`: `eager` (default) shows anything that can be shown; `balanced` keeps short answers as prose.
+- `stance`: `balanced` (default) keeps short answers in prose. `eager` adds the component index and code examples up front.
 - `rollout`: `everywhere` (default) or `trial` (only threads started with `bb iris try`), for testing beside another UI plugin.
 - `workers`: what agent-spawned threads you can see learn: `reports` (default, a short set for showing proof as cards), `full` or `off`. Hidden threads never learn Iris.
 - `skipPlugins`: plugin ids, comma-separated, whose threads skip Iris (empty by default).
-- `webLookups`: maps, place search and photos through Iris's server (on by default); off, maps show only their list of places and photos stay hidden.
-Settings apply after `bb plugin reload iris`, in sessions that start afterwards.
+- `webLookups` enables maps, place search and photos through Iris's server by default. Turning it off leaves lists of places and hides photos.
+- `statusRow` adds a one-line status card to the thread header. It defaults to off.
+
+Reload Iris after changing `stance`. The rollout, worker and skip rules apply to new threads. The remaining switches take effect immediately.
+
+## Apps
+- Use `window.iris.every(ms, draw)` for visual updates. It schedules animation frames, passes the current time in milliseconds and returns a stop function. Base countdowns on the end time.
+- Persist app data in `localStorage` or `useStored`. Avoid secrets. Thread history can unmount the frame when the user scrolls away.
+- When the user asks for a screenshot and this checkout has the dev tools, run `npm run preview -- input.tsx preview.png 390` in the plugin directory. This accepts self-contained .iris, .html, .jsx or .tsx files. Use the actual BB thread for live data.
 
 ## Limits
 - load() and Snippet read only the thread's workspace and its thread storage, up to 8 MB.
-- ```iris-app pages and ```iris-react apps run sandboxed with no network; window.iris.insert/send/copy/submit are the only way out, and each works only from a click.
-- ```iris-react apps import only react, react-dom, lucide-react and "iris" (the kit: `bb iris docs React`). iris_check compiles them; compile and runtime errors show under the app with their line.
+- `iris-app` pages and `iris-react` apps run in frames with network requests blocked. A page can navigate its own frame. Keep secrets out. Call insert, copy, openUrl or picker submit from a click. Send asks for confirmation.
+- `iris-react` apps import only react, react-dom, lucide-react and "iris" (the kit: `bb iris docs React`). iris_check compiles them; compile and runtime errors show under the app with their line.
 - iris_ask waits up to 60 minutes by default (timeoutMinutes up to 7 days).
 - Live cards re-read files every 2 s and plugin: sources every 10 s; a failed refresh keeps the last good value with a "retrying" note. load(path, {fallback: x}) returns x instead of an error.

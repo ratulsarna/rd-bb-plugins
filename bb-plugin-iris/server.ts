@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Iris backend, the plugin's entry point: settings, then the parts in server/ wired together.
 // files.ts reads what load(), Snippet and the players ask for; state.ts keeps cards' saved state;
 // checks.ts checks a card as the person will meet it; pins.ts and cards.ts are the thread's pinned
@@ -22,7 +23,6 @@ import { registerTools, type Rollout } from "./server/tools";
 import { workersOf } from "./server/reach";
 import { cliSpec } from "./server/cli";
 import { createStrip } from "./server/strip";
-import { keepBbPreviewDefault } from "./server/openers";
 
 export default async function plugin(bb: BbPluginApi) {
   const settings = bb.settings.define({
@@ -32,7 +32,7 @@ export default async function plugin(bb: BbPluginApi) {
       description: "Eager: agents show anything that can be shown. Balanced: UI only where it reads better than prose. Applies after a plugin reload.",
       options: ["eager", "balanced"],
       experimental_optionLabels: { eager: "Eager", balanced: "Balanced" },
-      default: "eager",
+      default: "balanced",
     },
     rollout: {
       type: "select",
@@ -45,7 +45,7 @@ export default async function plugin(bb: BbPluginApi) {
     workers: {
       type: "select",
       label: "What threads that agents spawn learn",
-      description: "For child threads you can see (hidden threads learn nothing unless their Iris metadata asks for it). Reports: a short set, about 700 tokens, for showing checks, screenshots, tests and numbers as cards. Full: all of Iris, about 3,100 tokens. Off: nothing.",
+      description: "For child threads you can see (hidden threads learn nothing unless their Iris metadata asks for it). Reports: a short set, about 700 tokens, for showing checks, screenshots, tests and numbers as cards. Full: all of Iris, about 850 tokens by default. Off: nothing.",
       options: ["reports", "full", "off"],
       experimental_optionLabels: { reports: "Reports", full: "Full", off: "Off" },
       default: "reports",
@@ -76,7 +76,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
   });
   const initial = await settings.get();
-  const stance = (initial.stance === "balanced" ? "balanced" : "eager") as Stance;
+  const stance: Stance = initial.stance === "eager" ? "eager" : "balanced";
   // Who learns Iris is read at every thread start, so a change applies to the next thread without a reload.
   const rolloutOf = (v: { workers?: unknown; rollout?: unknown; skipPlugins?: unknown }): Rollout => ({
     workers: workersOf(v.workers),
@@ -104,8 +104,6 @@ export default async function plugin(bb: BbPluginApi) {
 
   const strip = createStrip({ bb, files, enabled: () => mediaStrip });
   registerRpc(bb, { files, state, project, bbData, web, webLookups: () => webLookups, strip, preview: createPreview({ bb, files }) });
-  // Iris's file viewers are offered under "Open with"; bb's own preview stays each file's default.
-  void keepBbPreviewDefault(bb).catch((cause) => bb.log.warn(`Iris couldn't check the file opener picks: ${cause instanceof Error ? cause.message : String(cause)}`));
 
   const checks = createChecks({ bb, files, bbData });
   const pins = createPins({ bb, files, checks });

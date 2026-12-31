@@ -1,27 +1,28 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Iris frontend: renders ```iris, ```iris-app and ```iris-react blocks in chat, ::iris{file} cards, the waiting
 // pickers agents open with iris_ask, the side-panel view of a card, and the
 // component gallery.
 import "./app.css";
 import { definePluginApp, type ExperimentalCodeFenceRendererProps, type PluginPendingInteractionProps } from "@get-bb/plugin-sdk/app";
-import { PLAYGROUND_URL } from "./shared/playground";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ComposerBridge } from "./ui/composers";
 import { AppFrame } from "./ui/app-frame";
 import { IrisBlock } from "./ui/block";
 import { WideFence } from "./ui/wide";
 import { GalleryPage } from "./ui/gallery";
-import { FileCardDirective, shortHash } from "./ui/file-card";
+import { FileCardDirective } from "./ui/file-card";
 import { PinnedCardSection, PinnedChip, PinnedChipCardPart, PinnedChipDetails, PinnedHome, PinnedInfoSection, StatusHeaderRow, usePinnedChipVisible } from "./ui/pins";
 import { Glyph } from "./ui/views/kit";
 import { PinAlertOverlay } from "./ui/pin-alerts";
 import { surfaceBehind } from "./ui/surface";
 import { MessageMediaStrip } from "./ui/media-strip";
 import { IrisFileOpener } from "./ui/file-viewer";
-import { VIEWER_EXTENSIONS, VIEWER_FILENAMES } from "./core/file-view";
+import { shortHash } from "./core/file-view";
+import { fenceKey } from "./core/cards";
 
 function Fence({ code, language, status, index, message }: ExperimentalCodeFenceRendererProps) {
   const streaming = status === "streaming";
-  const stateKey = `${message.id}#${language}#${index}`;
+  const stateKey = fenceKey(message.id, language, index);
   if (language.endsWith("-app") || language.endsWith("-react")) return <AppFrame key={stateKey} source={code} streaming={streaming} threadId={message.threadId} stateKey={stateKey} kind={language.endsWith("-react") ? "react" : "html"} />;
   // A Table that would stack or scroll in the text column asks the block to grow past it (desktop only).
   return (
@@ -181,15 +182,7 @@ export default definePluginApp((app) => {
       composer.focus();
     },
   });
-  app.commands.register({
-    id: "iris-playground",
-    title: "Iris: open the playground in the browser",
-    // A palette command gets no navigate handle, so it opens the page directly.
-    run: () => void window.open(`${PLAYGROUND_URL}#/play`, "_blank", "noopener,noreferrer"),
-  });
-  // Screenshots and clips a reply links, as thumbnails above it (a setting turns it off).
   app.slots.experimental_messageMetadata?.({ id: "iris-media-strip", placement: "above", component: MessageMediaStrip });
-  // An optional viewer under "Open with"; the server keeps bb's preview as each file's default.
-  app.slots.fileOpener?.({ id: "iris-viewer", title: "Iris", extensions: VIEWER_EXTENSIONS, experimental_filenames: VIEWER_FILENAMES, component: IrisFileOpener });
+  app.slots.fileOpener?.({ id: "iris-viewer", title: "Iris", extensions: ["iris"], component: IrisFileOpener });
   app.slots.navPanel({ id: "gallery", title: PLUGIN_ID === "iris" ? "Iris" : `Iris (${PLUGIN_ID})`, icon: `${PLUGIN_ID}/mark`, path: "gallery", component: GalleryPage });
 });

@@ -1,7 +1,8 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The components and helpers an iris-react app imports from "iris". Runs
 // inside the sandboxed frame with the frame's own React. Every name here is
 // listed in core/react-kit.ts, which documents it for agents.
-import { Children, Component, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { Children, Component, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import {
   Activity, ArrowDown, ArrowDownRight, ArrowRight, ArrowUp, ArrowUpRight, Ban, Bell, Bolt, Bot, Calculator, Calendar, ChartBar, ChartLine, Check,
   ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, Circle, CircleAlert, CircleCheck, CircleX, Clock, Code, Copy, Cpu, Database,
@@ -32,6 +33,7 @@ const gap = (g: unknown, def = "md") => GAP[typeof g === "string" ? g : def] ?? 
 // ---------- bridge ----------
 
 interface Bridge {
+  every(ms: number, draw: (now: number) => void): () => void;
   insert(text: string): void;
   send(text: string): void;
   copy(text: string): void;
@@ -39,8 +41,8 @@ interface Bridge {
   submit(value?: unknown): void;
 }
 const w = window as unknown as { iris?: Bridge };
-/** The way out of the frame. Each call works only in answer to a click. */
 export const iris: Bridge = {
+  every: (ms, draw) => w.iris!.every(ms, draw),
   insert: (t) => w.iris?.insert(t),
   send: (t) => w.iris?.send(t),
   copy: (t) => w.iris?.copy(t),

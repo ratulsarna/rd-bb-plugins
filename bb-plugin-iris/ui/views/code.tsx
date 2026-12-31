@@ -1,9 +1,9 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 import { toneColor } from "../palette";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Markdown, useRpc } from "@get-bb/plugin-sdk/app";
 import { isPendingValue, toText } from "../../core/evaluate";
 import type { RpcContract } from "../../shared/rpc";
-import { DEMO_THREAD } from "../demo";
 import { useEnv } from "../env";
 import { Diff, LogLine, SourceCode, WrapLinesButton, useLongLines } from "../line-wrap";
 import type { ViewProps } from "../render";
@@ -52,7 +52,7 @@ export function SnippetView({ props }: ViewProps) {
   const [state, setState] = useState<{ status: "loading" } | { status: "ok"; text: string } | { status: "error"; error: string }>({ status: "loading" });
   const long = useLongLines();
   useEffect(() => {
-    const threadId = env.threadId ?? DEMO_THREAD;
+    const threadId = env.threadId;
     if (!threadId) {
       setState({ status: "error", error: "files load only inside a thread" });
       return;

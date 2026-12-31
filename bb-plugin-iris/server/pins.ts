@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Pinned cards. A thread keeps up to MAX_PINS live cards beside its conversation. The person pins
 // from a card's toolbar; the thread's agent pins with iris_pin or `bb iris pin`; any client can use
 // the discoverable pins.* RPCs. Every change is checked first, written once, and announced so open

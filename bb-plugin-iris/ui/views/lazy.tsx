@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Views that live in on-demand chunks. The main bundle keeps only this shell:
 // it loads the chunk (for heavy views, once the element nears the screen),
 // shows a placeholder meanwhile, and then renders the chunk's view with the
@@ -7,6 +8,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { type ChunkName, loadChunk } from "../chunks";
 import type { View, ViewProps } from "../render";
 import { InlineError } from "../render";
+import { useReachedViewport } from "../timers";
 import { Shimmer } from "./kit";
 import { ProposalsFallbackView } from "./proposals-fallback";
 
@@ -17,16 +19,8 @@ function lazyView(chunk: ChunkName, name: string, opts: { height: number; whenNe
   function LazyView(p: ViewProps) {
     const [mod, setMod] = useState<ChunkViews | null>(() => loaded.get(chunk) ?? null);
     const [error, setError] = useState<string | null>(null);
-    const [near, setNear] = useState(!opts.whenNear);
     const spot = useRef<HTMLDivElement | null>(null);
-    useEffect(() => {
-      if (near || mod) return;
-      const el = spot.current;
-      if (!el || typeof IntersectionObserver === "undefined") return setNear(true);
-      const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "600px" });
-      io.observe(el);
-      return () => io.disconnect();
-    }, [near, mod]);
+    const near = useReachedViewport(spot, !!opts.whenNear && !mod);
     useEffect(() => {
       if (mod || !near) return;
       let alive = true;

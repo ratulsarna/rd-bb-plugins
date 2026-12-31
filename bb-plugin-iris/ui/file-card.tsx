@@ -1,8 +1,10 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // A card that lives in a file: the agent writes Iris markup to a workspace or thread storage file and
 // the card follows it, read again every few seconds while it shows. Pins that follow a file and the
 // ::iris{file="..."} message directive both draw through here.
 import { useRpc, type PluginMessageDirectiveProps } from "@get-bb/plugin-sdk/app";
 import { useEffect, useRef, useState } from "react";
+import { shortHash } from "../core/file-view";
 import { cardFromFile } from "../core/pins";
 import { isReactApp } from "../core/react-kit-meta";
 import type { RpcContract } from "../shared/rpc";
@@ -13,13 +15,6 @@ import { usePageVisible } from "./timers";
 export const FILE_EVERY_MS = 3_000;
 /** The longest card a file may hold, as for a pinned card's source. */
 const MAX_FILE_CARD = 100_000;
-
-/** A short hash, so each file's card keeps its own inputs. */
-export function shortHash(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(36);
-}
 
 export interface FileCardState {
   source: string | null;

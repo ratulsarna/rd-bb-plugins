@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 import { describe, expect, it } from "vitest";
 import { normalizeBench, normalizeCoverage, normalizeFindings, normalizeTests } from "../core/reports";
 import { delimited, parseDataFile } from "../core/data";
@@ -116,17 +117,18 @@ describe("prompt", () => {
     expect([...groups].sort((a, b) => GROUPS.indexOf(a as never) - GROUPS.indexOf(b as never))).toEqual(groups);
   });
   it("keeps what every session pays for small", () => {
-    // The rules, the index, the code-work section and iris_ask's text: everything bb sends with
-    // every thread that learns all of Iris. Details load on demand.
-    const always = fullInstructions("eager");
-    expect(always).toBe([mainInstructions("eager"), ...indexSections().map((s) => s.text), CODE_WORK_INSTRUCTIONS, ASK_INSTRUCTIONS].join("\n\n"));
-    // The marketplace listing promises under 4,000 tokens; 13,000 characters keeps that true.
-    expect(always.length).toBeLessThan(13_000);
-    // 12,868 before search took the unused components out; it may not grow back. The README and
-    // site quote about 3,100 tokens (characters / 4).
-    // Each new component adds a few words to its family's line, so the bound has a little room.
-    expect(always.length).toBeLessThanOrEqual(12_600);
-    expect(fullInstructions("balanced").length).toBeLessThanOrEqual(12_600);
+    const balanced = fullInstructions("balanced");
+    expect(balanced.length).toBeLessThanOrEqual(3_800);
+    expect(balanced).toContain("iris_docs");
+    expect(balanced).toContain("Index");
+    const eager = fullInstructions("eager");
+    expect(eager.length).toBeLessThanOrEqual(12_600);
+    const names = new Set(docsFor(["Index"]).split(/\s+/));
+    for (const component of CATALOG) expect(names.has(component.name), component.name).toBe(true);
+    for (const section of indexSections()) {
+      expect(balanced).not.toContain(section.text);
+      expect(eager).toContain(section.text);
+    }
   });
   it("teaches a visible worker only how to show a report's proof, in about 700 tokens", () => {
     const r = reportInstructions();

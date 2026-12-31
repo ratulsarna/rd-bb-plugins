@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // A stand-in for the bb plugin API, enough to run Iris's server parts in tests: an in-memory KV,
 // threads and files served from real folders, and every registration captured.
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -129,14 +130,11 @@ export function fakeBb(opts: { pluginId?: string; settings?: Record<string, unkn
       const group = target[area] ?? {};
       return new Proxy(group, {
         get(g, method: string) {
-          if (method === "events") return { list: async (args: unknown) => (calls.push({ method: "threads.events.list", args }), []) };
-          if (method === "queuedMessages") return { list: async () => [] };
-          // threads.interactions.list, replaceable with override("threads.interactionsList", fn).
-          if (method === "interactions")
+          if (method === "events" || method === "queuedMessages" || method === "interactions")
             return {
               list: async (args: unknown) => {
-                calls.push({ method: "threads.interactions.list", args });
-                const fn = g.interactionsList;
+                calls.push({ method: `${area}.${method}.list`, args });
+                const fn = g[`${method}List`];
                 return fn ? fn(args as never) : [];
               },
             };
@@ -154,8 +152,8 @@ export function fakeBb(opts: { pluginId?: string; settings?: Record<string, unkn
   const bb = {
     pluginId: opts.pluginId ?? "iris",
     settings: {
-      define: () => ({
-        get: async () => ({ stance: "eager", rollout: "everywhere", workers: "reports", skipPlugins: "", webLookups: true, ...opts.settings }),
+      define: (fields: Record<string, { default: unknown }>) => ({
+        get: async () => ({ ...Object.fromEntries(Object.entries(fields).map(([key, spec]) => [key, spec.default])), ...opts.settings }),
         onChange: (fn: Fake["settingsListeners"][number]) => settingsListeners.push(fn),
         experimental_set: async (values: Record<string, unknown>) => void settingsWrites.push(values),
       }),

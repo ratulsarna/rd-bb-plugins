@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The whole plugin started against a fake bb: what agents are sent, which threads learn Iris, and
 // the tools' answers.
 import { describe, expect, it } from "vitest";
@@ -16,6 +17,27 @@ async function start(settings: Record<string, unknown> = {}) {
 const context = (over: Record<string, unknown> = {}) => ({ thread: { id: "thr_a", parentThreadId: null }, origin: { pluginId: null }, pluginMetadata: {}, ...over });
 
 describe("agent tools", () => {
+  it("keeps agent ids and bb storage aligned across alternating fence languages", async () => {
+    const { fake, call } = await start();
+    const text = [
+      '```iris-app', '<title>Plan</title>', '```',
+      '```iris', '<state seats={2}/><Card title="Small"/>', '```',
+      '```iris-react', 'export default () => null', '```',
+      '```iris', '<state seats={6}/><Card title="Large"/>', '```',
+    ].join("\n");
+    fake.override("threads.eventsList", () => [{ type: "item/completed", data: { item: { type: "agentMessage", id: "plans", text } } }]);
+    const message = "thr_a:assistant:kind:assistant|turn:turn-1|parent:root|item:plans";
+    fake.kv.set(`state:${message}#iris-app#0`, { storage: { key: "sample" } });
+    fake.kv.set(`state:${message}#iris#0`, { seats: 3 });
+    const list = await call("iris_cards", {});
+    expect(list.content[0].text).toContain('plans#1) "Small" (iris): {"seats":3}');
+    const set = await call("iris_card_set", { card: "plans#3", values: { seats: 9 } });
+    expect(set.isError).toBeUndefined();
+    expect(fake.published).toContainEqual({ channel: "iris-card-state", payload: { threadId: "thr_a", item: "item:plans#iris#1" } });
+    const states = await fake.rpc.get("state_get")!({ keys: ["iris#0", "iris#1", "iris-app#0", "iris-react#0"].map((suffix) => `${message}#${suffix}`) });
+    expect(states).toEqual([{ seats: 3 }, { seats: 9 }, { storage: { key: "sample" } }, null]);
+  });
+
   it("keeps every tool's definition small: what models read in every session", async () => {
     const { fake } = await start();
     const size = (t: { name: string; description: string; parameters: unknown }) => JSON.stringify({ name: t.name, description: t.description, inputSchema: t.parameters }).length;
@@ -67,8 +89,8 @@ describe("agent tools", () => {
 });
 
 describe("which threads learn Iris", () => {
-  it("gives top-level threads the tools and the code-work section through configure", async () => {
-    const { fake } = await start();
+  it("includes the code-work section when eager guidance is selected", async () => {
+    const { fake } = await start({ stance: "eager" });
     const top = fake.configure?.(context());
     expect(top?.tools).toContain("iris_check");
     expect(top?.instructions).toContain("# Iris for code work");

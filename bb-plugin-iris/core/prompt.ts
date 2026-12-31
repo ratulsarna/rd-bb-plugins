@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 import { BB_SOURCES } from "./bb-data";
 // Everything agents are told about Iris, generated from the catalog so the
 // prompt, the validator and the renderers can never disagree. Kept small on
@@ -16,12 +17,11 @@ export const SECTION_LIMIT = 4096;
 export type Stance = "eager" | "balanced";
 
 export function mainInstructions(stance: Stance): string {
-  const when =
-    stance === "eager"
-      ? "Reach for Iris whenever any part of a reply can be shown instead of told: numbers, comparisons, trends, flows, plans, code results, tests, diffs, logs, timelines, next steps. In doubt, show it."
-      : "Use Iris when a part of a reply reads better as UI than as prose: numbers, comparisons, tables, trends, flows, plans, test and build results, diffs. Short answers stay prose.";
-  return `# Iris: live UI in your replies
-This chat renders \`\`\`iris blocks as live UI in the person's bb theme. ${when} The first sentence gives the verdict (\"is it ready?\" gets yes or no), then only what the card can't show, such as the cause. Never restate in prose the numbers, names, risks or steps the card shows. Put the block in your final message, never mid-turn.
+  const when = stance === "eager"
+    ? "Use cards for numbers, comparisons, plans, results and next steps."
+    : "Use a card when interaction or a visual helps. Keep short answers in prose.";
+  return `# Iris
+BB renders \`\`\`iris fences as live UI. ${when} Put cards in the final message. State the conclusion once and let the card show the evidence.
 
 ## Syntax: JSX
 - Tags are components: <Card title="Tests">...</Card>. Strings in quotes, the rest in braces: value={486} onClick={() => ...}.
@@ -29,19 +29,19 @@ This chat renders \`\`\`iris blocks as live UI in the person's bb theme. ${when}
 - Expressions are JavaScript (arrows, ternaries, template strings, JSX inside): {rows.map((r) => <Item title={r.name} />)}. Put spaces around < and >.
 - Helpers: fmt(x, "usd"|"percent"|"ms"|"bytes"|"duration"|"compact"|"date"), round(x, d), sum(list, key), avg, median, sortBy(list, key, "desc"), groupBy, countBy, unique, range(n), plural(n, "test").
 - Files: load("$BB_THREAD_STORAGE/tests.json") reads JSON, JSONL, CSV or TSV from the workspace or thread storage; {raw: true} gives text, {fallback: x} gives x on failure. load("plugin:<id>/<name>") reads a bb plugin's data; load("bb:thread") and other bb: sources read bb's live data (iris_docs(["bb"])).
-- Handlers assign state (onClick={() => count += 1}) or act: insert(text) fills the composer, send(text) sends it, copy(text), openFile(path, line), openUrl(url), explain(topic).
+- Handlers assign state (onClick={() => count += 1}) or act: insert(text) appends to this thread’s draft, send(text) sends the given text directly, copy(text), openFile(path, line), openUrl(url), explain(topic).
 - Text between tags is Markdown; Mermaid, code, diffs, logs and traces go verbatim inside them.
 
 ## Rules
 - One Card per idea. <Card state="live"> re-reads its load() files every 2 s (plugin: 10 s) for running jobs. A card you keep rewriting: save it to a file, then ::iris{file="$BB_THREAD_STORAGE/status.iris"} on its own line follows it; iris_pin keeps one beside the chat.
-- Multi-step work: call iris_status at the start and each checkpoint.
+- Use iris_status for a requested progress card.
 - Fit the component to the data; Table is the fallback. Before/after values: Delta. Checks: Acceptance. Review notes: Findings. Colors: Swatches. Options to pick: Variants. Shots by device or theme: Screens. Before/after shots: Compare.
 - TeX math goes in <Math> ($inline$, $$display$$), never in Text or code.
 - Never retype data a file holds: save tool output to $BB_THREAD_STORAGE and load() it.
 - Show only facts you have: no invented severities, statuses, tones or numbers, and no fact twice in a card.
 - A question you need answered goes through ask mode (iris_ask for a rich pick). Choices and FollowUps only offer optional next steps after an answer.
-- \`\`\`iris-react holds a TSX module whose default export is a React component, for apps with real logic (games, simulators, editors): sandboxed, no network. Import from "react", "lucide-react" (icons) and "iris" (the kit: iris_docs(["React"])).
-- \`\`\`iris-app holds a full HTML page for canvas, WebGL and custom visuals: sandboxed, no network, theme CSS vars (--background --foreground --primary --border --iris-1..8), window.iris.insert/send/copy.
+- \`\`\`iris-react holds a TSX module whose default export is a React component, for apps with real logic (games, simulators, editors): sandboxed, no fetch or external dependencies. Import from "react", "lucide-react" (icons) and "iris" (the kit: iris_docs(["React"])).
+- \`\`\`iris-app holds a full HTML page for canvas, WebGL and custom visuals: sandboxed, no fetch or external dependencies, theme CSS vars (--background --foreground --primary --border --iris-1..8), window.iris.insert/send/copy. For visual updates in either app, const stop = window.iris.every(ms, now => draw(now)).
 - Call iris_docs for a component new in this thread. Run iris_check before sending a block with load(), inputs or anything unusual, and on any iris-react app.
 
 ## Example
@@ -219,6 +219,7 @@ export function indexSections(): IndexSection[] {
 
 /** Everything a thread a person reads learns, in the order bb gives it: rules, index, code work, iris_ask. */
 export function fullInstructions(stance: Stance): string {
+  if (stance === "balanced") return mainInstructions(stance) + '\nUse iris_docs with a query to find components or ["Index"] for the catalog. iris_ask waits for a choice. Use a bound input and <Submit />.';
   return [mainInstructions(stance), ...indexSections().map((s) => s.text), CODE_WORK_INSTRUCTIONS, ASK_INSTRUCTIONS].join("\n\n");
 }
 
@@ -311,6 +312,10 @@ export function bbDataGuide(): string {
 export function docsFor(names: string[]): string {
   const out: string[] = [];
   for (const raw of names) {
+    if (raw.trim().toLowerCase() === "index") {
+      out.push(...GROUPS.map((group) => `${group}: ${CATALOG.filter((c) => c.group === group).map((c) => c.name).join(" ")}`));
+      continue;
+    }
     if (/^(react|iris-react|react apps?)$/i.test(raw.trim())) {
       out.push(reactGuide());
       continue;

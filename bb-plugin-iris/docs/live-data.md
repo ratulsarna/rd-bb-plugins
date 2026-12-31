@@ -1,15 +1,8 @@
-<sub>[Iris](../README.md) / [Docs](README.md) / Live data</sub>
+<sub>[Iris](../README.md) / [Docs](README.md) / Live data · [Local fork](../NOTICE)</sub>
 
 # Live data
 
 A card can read files, bb's own data and data other plugins publish, and keep reading while you look at it. This page lists every source and says how often each one refreshes.
-
-<picture>
-  <source media="(min-width: 601px) and (prefers-color-scheme: dark)" srcset="readme/live-dark.webp">
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="readme/live-phone-dark.webp">
-  <source media="(max-width: 600px)" srcset="readme/live-phone-light.webp">
-  <img src="readme/live-light.webp" width="100%" alt="Four live cards: the thread's status card with its steps, the threads it started with their states, the context window split by category with model and cost, and the checkout's changed files with line counts">
-</picture>
 
 **On this page**
 
@@ -46,8 +39,6 @@ Cards read bb's own live data with `load("bb:<source>")`, scoped to the card's t
 ```
 
 The live project components read bb themselves and need no `load`:
-
-<a href="https://vburojevic.github.io/bb-plugin-iris/#/Changes"><picture><source media="(prefers-color-scheme: dark)" srcset="atlas/dark/Changes.webp"><img src="atlas/light/Changes.webp" width="412" alt="Changes: this thread's changed files with line counts, each opening its diff"></picture></a><a href="https://vburojevic.github.io/bb-plugin-iris/#/Threads"><picture><source media="(prefers-color-scheme: dark)" srcset="atlas/dark/Threads.webp"><img src="atlas/light/Threads.webp" width="412" alt="Threads: the threads this thread started, running, waiting on you, done or failed"></picture></a>
 
 - [Changes](https://vburojevic.github.io/bb-plugin-iris/#/Changes): this thread's changed files, each opening its diff.
 - [Threads](https://vburojevic.github.io/bb-plugin-iris/#/Threads): the threads it started, running, waiting on you, done or failed.

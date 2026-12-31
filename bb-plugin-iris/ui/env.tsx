@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // What every Iris component can reach: the card's runtime, the theme palette,
 // and a way to run actions (put text in the composer, send it, open a file).
 

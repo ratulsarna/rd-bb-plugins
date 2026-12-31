@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The media strip's server half: a reply's text, read by its message seq (bb gives the strip slot
 // ids, not text), turned into the image and video files it links, each with a URL the browser
 // streams from. Files go through the same resolver and preview leases as Image and the players

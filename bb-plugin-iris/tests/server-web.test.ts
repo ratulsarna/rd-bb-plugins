@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 import { KeyedQueue } from "../shared/keyed-queue";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";

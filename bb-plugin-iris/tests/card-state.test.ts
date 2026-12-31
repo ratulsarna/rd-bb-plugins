@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { CardRuntime, compile } from "../core/program";
 import { deferred } from "./server-fake";
-import { bindInputs, cardState } from "../ui/card-state";
+import { bindInputs, cardState, readCardState } from "../ui/card-state";
 
 const runtime = () => new CardRuntime(compile('<state count={1} /><state label={"old"} />'));
 
@@ -14,6 +14,22 @@ function backend() {
 }
 
 afterEach(() => { vi.useRealTimers(); });
+
+it("reads a reply of 40 cards in bounded groups, keeping empty results in their own slots", async () => {
+  const load = vi.fn(async (keys: string[]) => keys.map((key) => key === "17" ? null : { id: key }));
+  const ids = Array.from({ length: 40 }, (_, n) => String(n));
+  const results = await Promise.all(ids.map((key) => readCardState(key, load)));
+  expect(results.map((state) => state?.id ?? null)).toEqual(ids.map((key) => key === "17" ? null : key));
+  expect(load.mock.calls.map(([keys]) => keys.length)).toEqual([16, 16, 8]);
+  await readCardState("17", load);
+  expect(load).toHaveBeenCalledTimes(4);
+});
+
+it("refuses an incomplete batch without poisoning later reads", async () => {
+  const failed = ["a", "b"].map((key) => readCardState(key, async () => [{ wrong: true }]));
+  expect((await Promise.allSettled(failed)).map((r) => r.status)).toEqual(["rejected", "rejected"]);
+  await expect(readCardState("a", async () => [{ right: true }])).resolves.toEqual({ right: true });
+});
 
 it("merges a last-moment edit with a late initial read, even when leaving immediately", async () => {
   const db = backend();
@@ -76,7 +92,7 @@ it("orders a mini-app reopen behind the previous mount's final save", async () =
 
 it("reports a failed load and never overwrites unseen data with defaults", async () => {
   const db = backend();
-  db.read.mockRejectedValueOnce(new Error("Offline"));
+  db.read.mockRejectedValue(new Error("Offline"));
   const card = runtime();
   const binding = bindInputs(card, cardState("read-error", db));
   card.setState("count", 2);
@@ -103,4 +119,48 @@ it("reports both refused and failed saves, and allows the next edit to save", as
   await binding.disconnect();
   expect(db.report).toHaveBeenCalledTimes(2);
   expect(db.write).toHaveBeenLastCalledWith({ count: 4, label: "old" });
+});
+
+it("retries an unavailable read before saving and keeps untouched fields", async () => {
+  const db = backend();
+  db.read.mockRejectedValueOnce(new Error("Offline")).mockResolvedValue({ count: 4, label: "kept" });
+  const card = runtime();
+  const binding = bindInputs(card, cardState("recovered", db));
+  card.setState("count", 5);
+  await binding.disconnect();
+  expect(db.write).toHaveBeenCalledExactlyOnceWith({ count: 5, label: "kept" });
+});
+
+it("keeps saved inputs for the rest of a streaming reply even if the user leaves early", async () => {
+  const db = backend();
+  db.read.mockResolvedValue({ count: 4, label: "old choice" });
+  const card = new CardRuntime(compile("<state count={1} />"));
+  const binding = bindInputs(card, cardState("stream", db));
+  card.setState("count", 5);
+  await binding.disconnect();
+  expect(db.write).toHaveBeenCalledExactlyOnceWith({ count: 5, label: "old choice" });
+  card.update(compile('<state count={1} /><state label={"default"} />'));
+  expect(card.answers()).toEqual({ count: 5, label: "old choice" });
+});
+
+it("retries a failed read on unmount without a second edit", async () => {
+  const db = backend();
+  const offline = new Error("Offline");
+  db.read.mockRejectedValueOnce(offline).mockRejectedValueOnce(offline).mockResolvedValue({ count: 4, label: "saved" });
+  const card = runtime();
+  const store = cardState("retry", db);
+  const binding = bindInputs(card, store);
+  card.setState("count", 6);
+  await store.flush();
+  expect(db.write).not.toHaveBeenCalled();
+  await binding.disconnect();
+  expect(db.write).toHaveBeenCalledExactlyOnceWith({ count: 6, label: "saved" });
+});
+
+it("rejects an oversize key before it can spoil other cards' reads", async () => {
+  const load = vi.fn(async (keys: string[]) => keys.map((id) => ({ id })));
+  const valid = readCardState("ok", load);
+  await expect(readCardState("x".repeat(301), load)).rejects.toThrow();
+  await expect(valid).resolves.toEqual({ id: "ok" });
+  expect(load).toHaveBeenCalledExactlyOnceWith(["ok"]);
 });

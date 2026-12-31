@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The bridge script every iris-app and iris-react frame runs, executed against a
 // small fake window: heights go out once per change, and a React app is sized by
 // its root alone.
@@ -85,7 +86,7 @@ function boot(kind: AppKind) {
   window.Object = Object;
   runInNewContext(script, window);
   const fire = (t: string, e?: unknown) => handlers.get(t)?.forEach((f) => f(e));
-  return { images, posted, ports, observers, fire, root, documentElement, window: runInNewContext("window", window) as object, setRoot: (h: number) => (rootHeight = h), iris: window.iris as Record<string, (v: unknown) => void> };
+  return { images, posted, ports, observers, fire, root, documentElement, setRoot: (h: number) => (rootHeight = h), iris: window.iris as Record<string, (v: unknown) => void> };
 }
 
 describe("frame bridge", () => {

@@ -1,3 +1,4 @@
+/* Modified for Ratul's Iris fork. See NOTICE. */
 /*
  * Iris styles beyond Tailwind utilities. bb appends this file unscoped, so
  * every rule sits under [data-iris-root] (a card), or for the few that Iris's
@@ -434,4 +435,42 @@
 }
 [data-iris-root] input[type="date"]::-webkit-calendar-picker-indicator:hover {
   opacity: 0.9;
+}
+
+[data-iris-root] .iris-app-surface:not(:modal) {
+  all: unset;
+  display: block;
+}
+
+[data-iris-root] .iris-app-surface:modal {
+  display: flex;
+  flex-direction: column;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  color: var(--foreground);
+  background: var(--background);
+  overscroll-behavior: contain;
+}
+
+[data-iris-root] .iris-app-surface:modal .iris-app-content {
+  flex: 1;
+  min-height: 0;
+}
+
+[data-iris-root] .iris-app-surface:modal .iris-app-content > * {
+  margin: 0;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-iris-root] .iris-app-surface:modal iframe {
+  height: 100% !important;
 }
