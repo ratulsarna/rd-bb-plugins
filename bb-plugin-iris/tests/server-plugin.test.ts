@@ -38,6 +38,33 @@ describe("agent tools", () => {
     expect(states).toEqual([{ seats: 3 }, { seats: 9 }, { storage: { key: "sample" } }, null]);
   });
 
+  it("keeps the first position and latest text when a message completes twice", async () => {
+    const { fake, call } = await start();
+    const completed = (id: string, title: string) => ({
+      type: "item/completed",
+      data: { item: { type: "agentMessage", id, text: ["```iris", `<state n={1}/><Card title="${title}"/>`, "```"].join("\n") } },
+    });
+    fake.override("threads.eventsList", () => [completed("a", "Revised"), completed("b", "Second"), completed("a", "First")]);
+    const result = await call("iris_card_set", { card: 1, values: { n: 2 } });
+    expect(result.content[0].text).toContain('card #1 "Revised"');
+    expect(fake.published).toContainEqual({ channel: "iris-card-state", payload: { threadId: "thr_a", item: "item:a#iris#0" } });
+  });
+
+  it("looks past a full page of document previews for the last saved card", async () => {
+    const { fake, call } = await start();
+    const row = (id: number, language: string, content: string) => ({
+      seq: id, type: "item/completed", data: { item: { type: "agentMessage", id: String(id), text: ["```" + language, content, "```"].join("\n") } },
+    });
+    fake.override("threads.eventsList", ({ beforeSeq }: { beforeSeq?: string }) => beforeSeq
+      ? [row(1, "iris", '<Card title="Estimate" />')]
+      : Array.from({ length: 100 }, (_, k) => row(101 - k, k % 2 ? "inline-vis" : "iris-preview", "<p>Report</p>")));
+    fake.kv.set("state:thr_a:assistant:kind:assistant|turn:turn-1|parent:root|item:1#iris#0", { seats: 12 });
+    const list = await call("iris_cards", {});
+    expect(list.content[0].text).toContain("Estimate");
+    expect(list.content[0].text).toContain("12");
+    expect(list.content[0].text).not.toContain("Report");
+  });
+
   it("keeps every tool's definition small: what models read in every session", async () => {
     const { fake } = await start();
     const size = (t: { name: string; description: string; parameters: unknown }) => JSON.stringify({ name: t.name, description: t.description, inputSchema: t.parameters }).length;

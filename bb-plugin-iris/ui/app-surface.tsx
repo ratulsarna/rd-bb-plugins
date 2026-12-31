@@ -7,11 +7,11 @@ export function exitFullscreen(frame: HTMLIFrameElement | null) {
   fullscreenSurface(frame)?.close();
 }
 
-export function AppSurface({ app, children }: { app: ReactNode; children: ReactNode }) {
+export function AppSurface({ app, children, previewTools }: { app: ReactNode; children?: ReactNode; previewTools?: ReactNode }) {
   const surface = useRef<HTMLDialogElement>(null);
   const [inlineHeight, setInlineHeight] = useState<number | null>(null);
   const expanded = inlineHeight !== null;
-  const label = expanded ? "Exit full screen" : "Open app full screen";
+  const label = expanded ? "Exit full screen" : previewTools ? "Open preview full screen" : "Open app full screen";
 
   useLayoutEffect(() => {
     const el = surface.current;
@@ -28,13 +28,14 @@ export function AppSurface({ app, children }: { app: ReactNode; children: ReactN
         ref={surface}
         open={!expanded}
         role={expanded ? undefined : "presentation"}
-        aria-label={expanded ? "Full-screen app" : undefined}
+        aria-label={expanded ? (previewTools ? "Full-screen preview" : "Full-screen app") : undefined}
         onClose={() => setInlineHeight(null)}
         className="iris-app-surface"
       >
-        {app && typeof HTMLDialogElement !== "undefined" && "showModal" in HTMLDialogElement.prototype ? (
-          <div className="flex justify-end">
-            <button
+        {app ? (
+          <div className={previewTools ? "iris-preview-toolbar" : "flex justify-end"}>
+            {!expanded && previewTools}
+            {typeof HTMLDialogElement !== "undefined" && "showModal" in HTMLDialogElement.prototype && <button
               type="button"
               aria-label={label}
               title={label}
@@ -49,7 +50,7 @@ export function AppSurface({ app, children }: { app: ReactNode; children: ReactN
             >
               <Glyph name={expanded ? "x" : "maximize"} size={14} />
               {expanded ? label : null}
-            </button>
+            </button>}
           </div>
         ) : null}
         <div className="iris-app-content">{app}</div>

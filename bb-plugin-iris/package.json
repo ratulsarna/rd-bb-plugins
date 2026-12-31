@@ -1,10 +1,10 @@
 {
   "name": "bb-plugin-iris",
-  "version": "1.22.1-local.0",
+  "version": "1.22.1-local.1",
   "type": "module",
   "engines": {
     "bb": ">=0.51",
-    "bbPluginSdk": ">=0.6.214"
+    "bbPluginSdk": ">=0.6.251"
   },
   "bb": {
     "name": "Iris",

@@ -159,7 +159,7 @@ describe("configure", () => {
 
   it("defaults to concise instructions and keeps the catalog available on request", async () => {
     const { fake, configure } = await start();
-    expect(configure()).toEqual({ tools: TOOL_NAMES, skills: [], instructions: fullInstructions("balanced") });
+    expect(configure()).toEqual({ tools: TOOL_NAMES, skills: ["iris-preview"], instructions: fullInstructions("balanced") });
     const eager = await start({ stance: "eager" });
     expect(eager.configure().instructions).toBe(fullInstructions("eager"));
     for (const t of fake.tools.values()) expect(t.instructions, t.name).toBeUndefined();
@@ -168,7 +168,7 @@ describe("configure", () => {
   it("gives a visible child the report set by default: two tools and the short instructions", async () => {
     const { configure } = await start();
     const r = configure({ parent: "thr_p" });
-    expect(r).toEqual({ tools: REPORT_TOOL_NAMES, skills: [], instructions: reportInstructions() });
+    expect(r).toEqual({ tools: REPORT_TOOL_NAMES, skills: ["iris-preview"], instructions: reportInstructions() });
     expect(r.instructions!.length).toBeLessThan(fullInstructions("eager").length / 4);
   });
 

@@ -10,6 +10,7 @@ A card is markup an agent wrote. Its expressions run in an interpreter with no `
 - [Files](#files)
 - [bb data and plugin feeds](#bb-data-and-plugin-feeds)
 - [Network](#network)
+- [Document previews](#document-previews)
 - [Pages and apps](#pages-and-apps)
 - [Commands](#commands)
 - [App previews](#app-previews)
@@ -50,6 +51,18 @@ Cards make no network requests of their own. A web image or media file loads onl
 The same goes for images in Markdown. Text a card loads or builds from data, such as a README, draws as Markdown, but its images become links, its HTML keeps only plain formatting tags, and a Mermaid diagram that names an address, an image or HTML shows as code. Images you see in a card's text were typed in the block.
 
 With `webLookups` on (the default), Iris's server looks up map places and tiles (OpenStreetMap, Photon) and photos (Wikimedia Commons) for `<Map>` and `<PhotoSearch>`, so the place names and search words written in those cards reach those services. Turn `webLookups` off to disable those services ([Settings](settings.md)).
+
+## Document previews
+
+**An HTML preview can run JavaScript and contact other sites automatically.** This applies to both `iris-preview` and `inline-vis`. A closed block runs as it approaches the viewport. An HTML file can also run when opened in the sidebar. Keep private data out of any report that loads third-party code. The `webLookups` setting only controls Iris’s map and photo services.
+
+The preview iframe has an opaque origin, allows scripts and forms, and sends no referrer. It receives BB theme values. Iris listens for sizing, Escape and HTTP or HTTPS links from the frame. Opening a link in a new tab requires focus and user activation. Previews get no Iris actions, saved app storage or access to the composer. Use [an app](#pages-and-apps) for a self-contained interactive tool with saved values.
+
+File directives read UTF-8 HTML or Markdown up to 5 MiB from the current workspace or that thread’s storage. Absolute paths and parent segments are rejected. BB renders Markdown using the file’s location for links and images. HTML uses BB’s ordinary file URLs for relative resources. Iris creates no temporary workspace link for a document.
+
+When BB’s `inlineVisEmbedAssets` experiment is on, Iris embeds supported local images, fonts, audio, video, captions, scripts and stylesheets in file previews. It resolves references within the selected folder and checks extensions before reading. It skips arbitrary files such as environment settings. Embedding is limited to 256 files, four levels of CSS references and 16 MiB of source assets including repeated copies. Other references stay in the page and may fail to load, especially over BB Connect. Runtime requests such as `fetch()` still use the browser.
+
+Recently opened files can appear from a bounded in-memory cache while BB reads them again. A missing file clears its copy. A failed refresh shows a warning and Retry. The browser stores recent frame heights under hashed identifiers. It does not save the preview’s JavaScript state.
 
 ## Pages and apps
 

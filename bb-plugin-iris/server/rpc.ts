@@ -6,6 +6,7 @@ import { experimental_PluginRpcRefusal, type BbPluginApi } from "@get-bb/plugin-
 import { failure, parseChangesTarget, parsePathFilter, parseThreadIds } from "../core/project";
 import type { ProjectSource } from "../project-source";
 import { rpcContract } from "../shared/rpc";
+import { documentAssets, previewDocument } from "./documents";
 import type { createWebSource } from "../web-source";
 import { MAX_LIST_FILES, type Files } from "./files";
 import type { createPreview } from "./preview";
@@ -43,6 +44,8 @@ export function registerRpc(
   const { files, state, project, bbData, web, strip, preview } = deps;
   type Handlers = Parameters<typeof bb.rpc.register<typeof rpcContract>>[1];
   const handlers: Handlers = {
+      document_preview: (request, ctx) => previewDocument(bb.sdk, request, ctx?.experimental_signal),
+      document_assets: ({ target, content }, ctx) => documentAssets(bb.sdk, target, content, ctx?.experimental_signal),
       load_file: ({ threadId, path: p, raw, tail, since }, ctx) => files.loadFileSince(threadId, p, raw === true, tail === true, ctx?.experimental_signal, since),
       bb_data: ({ threadId, spec }) => bbData.read(threadId, spec),
       load_image: ({ threadId, path: p }) => files.loadImage(threadId, p),

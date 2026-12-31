@@ -1,9 +1,6 @@
 // Modified for Ratul's Iris fork. See NOTICE.
-// Iris frontend: renders ```iris, ```iris-app and ```iris-react blocks in chat, ::iris{file} cards, the waiting
-// pickers agents open with iris_ask, the side-panel view of a card, and the
-// component gallery.
 import "./app.css";
-import { definePluginApp, type ExperimentalCodeFenceRendererProps, type PluginPendingInteractionProps } from "@get-bb/plugin-sdk/app";
+import { definePluginApp, experimental_lazy, type ExperimentalCodeFenceRendererProps, type PluginPendingInteractionProps } from "@get-bb/plugin-sdk/app";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ComposerBridge } from "./ui/composers";
 import { AppFrame } from "./ui/app-frame";
@@ -17,7 +14,7 @@ import { PinAlertOverlay } from "./ui/pin-alerts";
 import { surfaceBehind } from "./ui/surface";
 import { MessageMediaStrip } from "./ui/media-strip";
 import { IrisFileOpener } from "./ui/file-viewer";
-import { shortHash } from "./core/file-view";
+import { DOCUMENT_OPENER, shortHash } from "./core/file-view";
 import { fenceKey } from "./core/cards";
 
 function Fence({ code, language, status, index, message }: ExperimentalCodeFenceRendererProps) {
@@ -123,10 +120,17 @@ declare const __BB_PLUGIN_ID__: string | undefined;
 const PLUGIN_ID = typeof __BB_PLUGIN_ID__ === "string" ? __BB_PLUGIN_ID__ : "iris";
 /** A dev copy (bb-plugin-iris-dev-*) renders ```<its id> blocks so it never collides with the live Iris. */
 const LANG = PLUGIN_ID === "iris" ? "iris" : PLUGIN_ID;
+const DOCUMENTS = PLUGIN_ID === "iris" ? ["iris-preview", "inline-vis"] : [`${LANG}-preview`];
+const DocumentFence = experimental_lazy(() => import("./ui/documents").then((m) => ({ default: m.DocumentFence })));
+const DocumentDirective = experimental_lazy(() => import("./ui/documents").then((m) => ({ default: m.DocumentDirective })));
+const DocumentOpener = experimental_lazy(() => import("./ui/documents").then((m) => ({ default: m.DocumentOpener })));
 
 export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({ id: "iris-composers", component: ComposerBridge });
   app.slots.experimental_codeFenceRenderer({ id: "iris", languages: [LANG, `${LANG}-app`, `${LANG}-react`], component: Fence });
+  app.slots.experimental_codeFenceRenderer({ id: "iris-preview", languages: DOCUMENTS, component: DocumentFence });
+  for (const id of DOCUMENTS) app.slots.messageDirective({ id, component: DocumentDirective });
+  app.slots.fileOpener({ id: DOCUMENT_OPENER, title: "Iris document", extensions: [], component: DocumentOpener });
   app.slots.pendingInteraction({ id: "iris-ask", component: AskPicker });
   // ::iris{file="$BB_THREAD_STORAGE/status.iris"}: a card that lives in a file, inline in the message, following the file.
   app.slots.messageDirective({ id: LANG, component: FileCardDirective });

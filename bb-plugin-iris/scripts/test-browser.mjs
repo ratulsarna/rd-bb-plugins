@@ -145,10 +145,52 @@ async function switchDesigns(browser) {
   console.log("Passed: switching equal-height HTML designs keeps the preview height");
 }
 
+async function documents(browser, width) {
+  const source = `<main style="height:185px">
+    <button style="position:absolute;top:4px;right:4px" onclick="this.textContent++">0</button>
+    <output></output></main><script src="https://fixtures.invalid/labels.js"></script>`;
+  const preview = { kind: "preview", source };
+  const examples = [preview, { ...preview, status: "streaming" }, { ...preview, status: "unclosed" }];
+  const { page, render, check } = await rendererPage(browser, { width, examples });
+  await page.route("https://fixtures.invalid/labels.js", (route) => route.fulfill({
+    contentType: "application/javascript",
+    body: 'document.querySelector("output").textContent = "Remote label"',
+  }));
+  await render();
+  const frame = page.frameLocator("iframe");
+  await frame.getByText("Remote label").waitFor();
+  await page.getByText("Writing visualization…").waitFor();
+  assert.equal(await page.locator("pre").textContent(), source);
+  assert.equal(await page.locator("iframe").count(), 1);
+  assert.equal(await frame.locator("body").evaluate(() => typeof window.iris), "undefined");
+  await page.waitForFunction(() => document.querySelector("iframe").clientHeight === 185);
+  const count = frame.getByRole("button");
+  await count.click();
+  await page.getByRole("button", { name: "Show source" }).click();
+  assert.equal(await page.locator("pre").count(), 2);
+  await page.getByRole("button", { name: "Hide source" }).click();
+  await page.getByRole("button", { name: "Open preview full screen" }).click();
+  assert.ok((await page.locator("iframe").boundingBox()).height > 800);
+  await count.click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Open preview full screen" }).waitFor();
+  assert.equal((await page.locator("iframe").boundingBox()).height, 185);
+  await page.evaluate(() => document.documentElement.style.setProperty("--border", "#abcdef"));
+  await page.frame({ url: "about:srcdoc" }).waitForFunction(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--border").trim() === "#abcdef");
+  assert.equal(await count.textContent(), "2");
+  await check();
+  await page.close();
+  console.log(`Passed at ${width}px: preview network, partial code, controls, full screen and live theme`);
+}
+
 const browser = await chromium.launch();
 try {
   await switchDesigns(browser);
-  for (const width of [390, 1366]) await apps(browser, width);
+  for (const width of [390, 1366]) {
+    await apps(browser, width);
+    await documents(browser, width);
+  }
   await scrollPastApps(browser);
   const { page, render, check } = await rendererPage(browser);
   await render("many&n=40");

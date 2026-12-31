@@ -474,3 +474,29 @@
 [data-iris-root] .iris-app-surface:modal iframe {
   height: 100% !important;
 }
+
+[data-iris-root] .iris-preview-toolbar {
+  display: flex;
+  justify-content: end;
+  align-items: center;
+  min-height: 26px;
+}
+
+[data-iris-preview-placeholder] {
+  box-sizing: content-box;
+  padding-block-start: 26px;
+}
+
+@media (pointer: coarse) {
+  [data-iris-root] .iris-preview-toolbar {
+    min-height: 44px;
+  }
+
+  [data-iris-root] .iris-preview-toolbar .iris-hit {
+    min-width: 44px;
+  }
+
+  [data-iris-preview-placeholder] {
+    padding-block-start: 44px;
+  }
+}

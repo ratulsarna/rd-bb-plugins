@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCardState } from "./use-card-state";
-import { useReachedViewport } from "./timers";
+import { useFrameReady } from "./timers";
 import { AppSurface, exitFullscreen, fullscreenSurface } from "./app-surface";
 import { toast } from "sonner";
 import { CardRuntime, compile } from "../core/program";
@@ -149,7 +149,7 @@ function Placeholder({ kind, streaming, failed }: Pick<AppFrameProps, "kind" | "
 
 export function AppFrame(props: AppFrameProps) {
   const host = useRef<HTMLDivElement | null>(null);
-  const near = useReachedViewport(host, !props.submit, "240px 0px", 120);
+  const near = useFrameReady(host, !!props.submit);
   return (
     <div ref={host} data-iris-root="" className="iris-root my-2 min-w-0">
       {near && !props.streaming

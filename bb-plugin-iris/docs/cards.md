@@ -13,6 +13,7 @@ What every card does in a thread, beyond its own content: how it fits narrow and
 - [Tables at every width](#tables-at-every-width)
 - [Long lines](#long-lines)
 - [Markdown files](#markdown-files)
+- [Document previews](#document-previews)
 - [Images open full screen](#images-open-full-screen)
 - [Copy a card as an image](#copy-a-card-as-an-image)
 - [When part of a card is broken](#when-part-of-a-card-is-broken)
@@ -64,6 +65,32 @@ A command never runs by itself, and never twice from one confirmation. Reloading
 ## Markdown files
 
 `<Text>{load("notes.md", {raw: true})}</Text>` draws the file's headings, lists, tables and code. Its images show as links, so opening a card never contacts a server named in a file ([Security](security.md#network)).
+
+## Document previews
+
+Use `iris-preview` for a document that already exists or an HTML visualization that loads web resources. The agent can include any of these lines in its reply.
+
+```text
+::iris-preview{file="report/index.html"}
+::iris-preview{file="report/notes.md" height="320"}
+::iris-preview{source="thread-storage" file="report/index.html"}
+::iris-preview{file="$BB_THREAD_STORAGE/report/notes.md"}
+```
+
+The first two read from the thread’s workspace. The last two use that thread’s own storage. Write the file before sending the line. Use a relative path to a UTF-8 `.html`, `.htm`, `.md` or `.markdown` file up to 5 MiB. The optional height is a whole number from 80 to 2000 pixels. HTML sizes to the content up to that height. For Markdown, height controls the collapsed view. **Show more** expands long text and **Copy Markdown** copies the complete source.
+
+For a small page the agent can write the HTML directly in the reply.
+
+````markdown
+```iris-preview
+<button onclick="this.textContent = Number(this.textContent) + 1"
+        style="color:var(--foreground);background:var(--card)">0</button>
+```
+````
+
+**Show source** reveals the original block. **Open in sidebar** opens a file alongside the conversation. HTML previews keep their state through full screen and Escape. BB may unload old messages as you scroll. Returning to a file shows a cached copy when available and checks for changes. A changed page starts over. For saved controls and thread actions use [apps](#apps).
+
+The two forms also accept the old name `inline-vis`. HTML in a preview [can access the network](security.md#document-previews). Relative images, scripts and stylesheets in a file resolve beside it. For a block, use inline data or absolute HTTPS URLs. The [agent guide](../skills/iris-preview/SKILL.md) lists theme colors and guidance for BB Connect.
 
 ## Images open full screen
 

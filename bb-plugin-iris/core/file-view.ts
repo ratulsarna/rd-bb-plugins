@@ -1,6 +1,8 @@
 // Modified for Ratul's Iris fork. See NOTICE.
 import type { PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
 
+export const DOCUMENT_OPENER = "iris-document";
+
 export function shortHash(text: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);

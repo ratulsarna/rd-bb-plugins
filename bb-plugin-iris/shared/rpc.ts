@@ -1,6 +1,7 @@
 // Modified for Ratul's Iris fork. See NOTICE.
 // The frontend <-> server contract. Both schemas run at the wire boundary.
 import { defineRpcContract } from "@get-bb/plugin-sdk";
+import { documents } from "./documents";
 import { z } from "zod";
 import { MAX_STATE_KEY, MAX_STATE_READS } from "../core/cards";
 import type { ChangesResult, CommitsResult, EnvironmentsResult, PatchResult, PullRequestResult, ThreadsResult } from "../core/project";
@@ -13,6 +14,7 @@ const stateKey = z.string().min(1).max(MAX_STATE_KEY);
 const savedState = z.record(z.string(), json);
 
 export const rpcContract = defineRpcContract({
+  ...documents,
   /** Reads a workspace or thread-storage file for load() and Snippet, parsed by extension unless raw; tail gives the end of a growing log as {text, size, truncated}. */
   load_file: {
     // since: the fingerprint of the copy the card already has; an unchanged file then answers

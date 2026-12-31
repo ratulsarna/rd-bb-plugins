@@ -65,7 +65,7 @@ export default async function plugin(bb: BbPluginApi) {
     webLookups: {
       type: "boolean",
       label: "Web lookups",
-      description: "Maps, place search and photos, fetched by Iris's server from OpenStreetMap, Photon and Wikimedia Commons and cached here. Off: Iris makes no web requests, maps show only their list of places and photos stay hidden.",
+      description: "Allow the Iris server to fetch maps, places and photos from OpenStreetMap, Photon and Wikimedia Commons. Document previews can still load web resources when this is off.",
       default: true,
     },
     mediaStrip: {

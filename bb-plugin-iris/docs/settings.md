@@ -2,7 +2,7 @@
 
 # Settings
 
-Iris works without any setup. These settings change how often agents draw, which threads learn Iris, and what Iris may fetch from the web.
+Iris works without any setup. These settings change how often agents draw, which threads learn Iris, and whether the Iris server looks up maps and photos. [Document previews](security.md#document-previews) can use the network independently of `webLookups`. They follow BB’s `inlineVisEmbedAssets` experiment for local assets.
 
 **On this page**
 

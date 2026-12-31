@@ -37,6 +37,10 @@ export class PausableTicker {
 
 const docVisible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
 
+export function useFrameReady(ref: RefObject<Element | null>, immediate = false) {
+  return useReachedViewport(ref, !immediate, "240px 0px", 120);
+}
+
 export function useReachedViewport(ref: RefObject<Element | null>, defer: boolean, margin = "600px", settleMs = 0) {
   const [reached, setReached] = useState(false);
   useEffect(() => {

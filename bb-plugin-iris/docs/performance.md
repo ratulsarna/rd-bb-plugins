@@ -20,7 +20,7 @@ Each number is the median of five runs. The benchmark waits for mount, then deli
 
 ## Opening a conversation in BB
 
-The remaining comparisons use the standalone local fork `bc00d02` as the baseline. Each opening used a fresh browser context. We sampled two seconds after the last reply appeared, requested garbage collection, counted timer callbacks over the next two seconds and typed 60 characters into BB’s composer. The test checked that the whole draft arrived. Values are medians of three runs.
+The card and app comparisons below use the standalone local fork `bc00d02` as the baseline. Each opening used a fresh browser context. We sampled two seconds after the last reply appeared, requested garbage collection, counted timer callbacks over the next two seconds and typed 60 characters into BB’s composer. The test checked that the whole draft arrived. Values are medians of three runs.
 
 | Fixture and measurement | Before | After |
 |---|---:|---:|
@@ -58,6 +58,34 @@ The app keeps its live document as long as BB keeps that part of the conversatio
 A slower traversal through all 24 apps used 505 px wheel steps and a 300 ms pause. We checked that all 24 frames actually mounted. After the third pass the native-timer version had all 16 HTML labels still updating at the end of the reply. With [`iris.every`](cards.md#apps) only three were updating. Over two seconds that was 645 callbacks versus 117. Heap after collection was 54.2 MB and 54.7 MB respectively. The first pass with visual timers still had a 166.7 ms frame gap when loading apps.
 
 Use `iris.every(ms, draw)` for visual updates. It schedules an animation frame and passes the current time, so a countdown can catch up after a pause. The browser controls offscreen scheduling. Native intervals, workers and arbitrary app logic can keep consuming CPU. Iris leaves browser timer IDs and semantics intact.
+
+## Document previews compared with inline-vis
+
+We ran the same synthetic conversations with one renderer enabled at a time in the isolated BB above. Both read legacy `inline-vis` messages with asset embedding off. Each dense reply has 24 HTML pages, each with one 100 ms interval. We sampled 1.5 seconds after the last heading appeared, requested garbage collection and counted callbacks for two seconds. The table gives medians of three fresh tabs. Heap measures JavaScript in the tab and excludes the rest of the browser’s memory.
+
+| Opening one reply | Bundled inline-vis 0.1.0 | Iris 1.22.1-local.1 |
+|---|---:|---:|
+| File previews running | 24 | 3 |
+| File previews, heap | 49.6 MB | 41.1 MB |
+| File previews, timer callbacks | 481 | 60 |
+| HTML blocks running | 24 | 3 |
+| HTML blocks, heap | 49.7 MB | 41.6 MB |
+| HTML blocks, timer callbacks | 482 | 60 |
+
+We then used the same fast wheel steps as [the mixed thread](#scrolling-and-stopping). Every third reply was a file with a local script, stylesheet and image. The other replies were HTML blocks. Each of the three round trips reached both ends and covered all 120 headings.
+
+| Fast scrolling, in pass order | Bundled inline-vis | Iris |
+|---|---|---|
+| New frames attached | 239, 216, 218 | 3, 3, 13 |
+| 95th percentile frame gap | 33.3, 16.8, 16.8 ms | 16.8, 16.8, 16.8 ms |
+| Longest gap | 233.3, 66.6, 50.1 ms | 116.6, 33.4, 100 ms |
+| Heap after collection | 48.6, 48.0, 48.6 MB | 46.2, 47.0, 46.8 MB |
+
+Most of the difference came from skipping frames while the conversation was moving. The first pass was smoother. Later passes had similar typical frame gaps, and Iris still had a 100 ms stall on the third pass.
+
+The tradeoff is a short wait when stopping on an unseen page. We used wheel input to jump to nine unloaded file previews and nine unloaded HTML blocks. From the last scroll event to the first animation frame after the page reported its size, the median was 243 ms for a local file (168–299 ms) and 199 ms for a block (165–202 ms). These include the 120 ms settling delay. We checked that the expected page appeared at each stop. External resources can take longer.
+
+**After visiting all 24 previews in one reply**, all 24 intervals still ran. At the end of one slow round trip with 505 px steps and 300 ms pauses, file previews used 52.3 MB and made 483 callbacks in two seconds. HTML blocks used 51.6 MB and made 485 callbacks. Iris keeps visited frames alive until BB removes their message, preserving form values and running scripts. For a busy report, prefer one page with several views and use animation frames for visual updates.
 
 ## Repeating the checks
 

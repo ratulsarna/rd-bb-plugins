@@ -42,6 +42,7 @@ BB renders \`\`\`iris fences as live UI. ${when} Put cards in the final message.
 - A question you need answered goes through ask mode (iris_ask for a rich pick). Choices and FollowUps only offer optional next steps after an answer.
 - \`\`\`iris-react holds a TSX module whose default export is a React component, for apps with real logic (games, simulators, editors): sandboxed, no fetch or external dependencies. Import from "react", "lucide-react" (icons) and "iris" (the kit: iris_docs(["React"])).
 - \`\`\`iris-app holds a full HTML page for canvas, WebGL and custom visuals: sandboxed, no fetch or external dependencies, theme CSS vars (--background --foreground --primary --border --iris-1..8), window.iris.insert/send/copy. For visual updates in either app, const stop = window.iris.every(ms, now => draw(now)).
+- For HTML with external assets or a Markdown file, use the iris-preview skill. Previews have network access, no Iris actions.
 - Call iris_docs for a component new in this thread. Run iris_check before sending a block with load(), inputs or anything unusual, and on any iris-react app.
 
 ## Example

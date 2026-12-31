@@ -35,6 +35,8 @@ export const useSettings = () => ({ values: {} });
 export const experimental_useAppPanel = () => null;
 export const experimental_useQuestionFormHost = () => null;
 export const experimental_useTimelineViewport = () => null;
+export const experimental_useExperiment = () => false;
+export const experimental_FilePreview = () => null;
 export const experimental_useRpcKeyedQuery = () => ({});
 export const experimental_saveFile = () => false;
 export const experimental_copyToClipboard = () => false;

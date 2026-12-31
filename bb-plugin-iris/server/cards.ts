@@ -29,24 +29,28 @@ export function createCards(deps: { bb: BbPluginApi; checks: Checks }) {
     // Finished items, newest first, a page of 100 at a time until MAX_CARDS cards turn up (at most 5
     // pages), then read oldest first. An agent message's text is final in its item/completed event.
     type Row = { seq?: number | string; type?: string; data?: { item?: { type?: string; id?: string; text?: string } } };
-    const pages: Row[] = [];
+    const messages = new Map<string, CardRef[]>();
     let before: string | undefined;
     let found = 0;
     for (let page = 0; page < 5; page++) {
       const rows = (await bb.sdk.threads.events.list({ threadId, types: ["item/completed"], order: "desc", limit: "100", ...(before ? { beforeSeq: before } : {}) })) as unknown as Row[];
       if (!Array.isArray(rows) || !rows.length) break;
-      pages.push(...rows);
-      for (const r of rows) if (r.data?.item?.type === "agentMessage") found += r.data.item.text?.match(/```iris/g)?.length ?? 0;
+      for (const row of rows) {
+        const item = row.type === "item/completed" ? row.data?.item : undefined;
+        if (item?.type !== "agentMessage" || typeof item.id !== "string" || typeof item.text !== "string") continue;
+        let cards = messages.get(item.id);
+        if (cards) {
+          messages.delete(item.id);
+        } else {
+          cards = cardsInMessage(item.id, item.text);
+          found += cards.length;
+        }
+        messages.set(item.id, cards);
+      }
       if (rows.length < 100 || found >= MAX_CARDS) break;
       before = String(rows[rows.length - 1].seq);
     }
-    // One entry per message, its last completed text, kept in the order the messages first appeared.
-    const messages = new Map<string, string>();
-    for (const e of pages.reverse()) {
-      const item = e.type === "item/completed" ? e.data?.item : undefined;
-      if (item?.type === "agentMessage" && typeof item.id === "string" && typeof item.text === "string") messages.set(item.id, item.text);
-    }
-    const cards: CardRef[] = [...messages].flatMap(([id, text]) => cardsInMessage(id, text));
+    const cards = [...messages.values()].reverse().flat();
     const recent = cards.slice(-MAX_CARDS);
     const keys = await kv.list(`state:${threadId}:`);
     return recent.map((card, k) => ({ card, n: cards.length - recent.length + k + 1, key: keys.find((x) => isCardKey(x, card)) ?? null }));

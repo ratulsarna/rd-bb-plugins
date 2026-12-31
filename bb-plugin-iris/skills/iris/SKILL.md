@@ -7,6 +7,8 @@ description: Iris draws live, interactive UI in bb chat from ```iris blocks (JSX
 
 BB renders `iris` blocks in replies as live cards. Use `bb iris docs Index` or `iris_docs` with `components: ["Index"]` to find component names. Ask for a component by name to see its props and a working example.
 
+Use the `iris-preview` skill to show an HTML or Markdown file in the reply or to write HTML that needs web resources. Those previews can access the network and have no Iris actions or saved app data.
+
 ## Commands
 - `bb iris check <file>`: validates a block and prints an outline of what the person will see, reading the thread's files, bb data and plugin: feeds when run from a thread. Exit 1 on errors.
 - `bb iris components`: every component with its one-line summary.

@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // The agent tools and which threads get them. Each tool's parameters go to bb as small plain JSON
 // Schema (what models read, so every byte counts in every session) and the tool validates its input
 // with zod itself: bounds live in the zod schema, not repeated in the JSON one. bb never converts a
@@ -266,8 +267,8 @@ export function registerTools(bb: BbPluginApi, deps: { stance: Stance; rollout: 
   bb.agents.configure((context) => {
     try {
       const reach = reachFor(context, deps.rollout(), () => visibility.visibilityOf(context.thread.id, context.thread.parentThreadId));
-      if (reach === "full") return { tools: TOOL_NAMES, skills: [], instructions: full };
-      if (reach === "reports") return { tools: REPORT_TOOL_NAMES, skills: [], instructions: reports };
+      if (reach === "full") return { tools: TOOL_NAMES, skills: ["iris-preview"], instructions: full };
+      if (reach === "reports") return { tools: REPORT_TOOL_NAMES, skills: ["iris-preview"], instructions: reports };
     } catch (e) {
       bb.log.warn(`iris configure: ${e instanceof Error ? e.message : String(e)}`);
     }

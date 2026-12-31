@@ -6,6 +6,7 @@ import { changeDraft, composer } from "./sdk";
 import { CATALOG } from "../core/catalog";
 import { AppFrame } from "../ui/app-frame";
 import { IrisBlock } from "../ui/block";
+import { DocumentFence } from "../ui/documents";
 
 type Bench = { commits: number; renderMs: number; done: boolean; wallMs: number };
 const bench: Bench = { commits: 0, renderMs: 0, done: false, wallMs: 0 };
@@ -65,7 +66,8 @@ const INTERACT = `<state k={1} />
 const HOVER = `<Card title="Hover">
   <Chart type="bar" data={[${Array.from({ length: 200 }, (_, i) => `{ x: "d${i}", y: ${(i * 37) % 101} }`).join(", ")}]} x="x" y="y" height={260} />
 </Card>`;
-type Example = { source: string; kind?: "html" | "react" };
+type Example = { source: string; kind?: "html" | "react" | "preview"; status?: "closed" | "streaming" | "unclosed" };
+const message = { id: "example", threadId: composer.scope.threadId, turnId: null, projectId: null };
 
 function Examples() {
   const n = Number(params.get("n") ?? 40);
@@ -78,10 +80,11 @@ function Examples() {
   }, []);
   return (
     <div style={{ width: scenario === "examples" ? "100%" : 720 }}>
-      {examples.map(({ source, kind }, k) => kind
-        ? <AppFrame key={k} source={source} streaming={false} threadId={composer.scope.threadId} stateKey={null} kind={kind} />
-        : <IrisBlock key={k} source={source} streaming={false} threadId={null} mode="fence" stateKey={null} />
-      )}
+      {examples.map(({ source, kind, status = "closed" }, k) => {
+        if (kind === "preview") return <DocumentFence key={k} code={source} language="iris-preview" status={status} index={k} message={message} Original={() => <pre>{source}</pre>} />;
+        if (kind) return <AppFrame key={k} source={source} streaming={false} threadId={composer.scope.threadId} stateKey={null} kind={kind} />;
+        return <IrisBlock key={k} source={source} streaming={false} threadId={null} mode="fence" stateKey={null} />;
+      })}
     </div>
   );
 }

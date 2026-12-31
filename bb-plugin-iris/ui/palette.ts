@@ -1,3 +1,4 @@
+// Modified for Ratul's Iris fork. See NOTICE.
 // Iris's colors come only from the person's bb theme, and follow it live.
 //
 // - The accent is the theme's own primary color, exactly: edges, rings, focus,
@@ -197,6 +198,13 @@ let cached: Palette | null = null;
 let signature = "";
 const subscribers = new Set<(p: Palette) => void>();
 let watching = false;
+const themeListeners = new Set<() => void>();
+
+export function onThemeChange(listener: () => void) {
+  themeListeners.add(listener);
+  watchTheme();
+  return () => { themeListeners.delete(listener); };
+}
 
 function themeSignature(el: Element): string {
   const css = getComputedStyle(el);
@@ -247,7 +255,10 @@ function watchTheme() {
   let pending = 0;
   const schedule = () => {
     cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(() => recompute());
+    pending = requestAnimationFrame(() => {
+      if (cached || subscribers.size) recompute();
+      for (const fn of themeListeners) fn();
+    });
   };
   if (typeof MutationObserver !== "undefined") {
     const mo = new MutationObserver(schedule);
