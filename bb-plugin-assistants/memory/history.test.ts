@@ -85,6 +85,11 @@ it("drops a plain successful recall but keeps a failed or compound one", () => {
   expect(records([
     command("bb assistants recall 128 4", 0),
     command("bb assistants date 7", 0),
+    command(`/bin/bash -lc '"$BB_CLI" assistants memory view --home "$PWD" --full'`, 0),
+    command(`/bin/bash -lc 'bb assistants memory search '"'"'OTP #5168'"'"' --from user'`, 0),
+    command("bb assistants memory search 'date' --before 86", 0),
+    command("bb assistants memory search foo; make", 0),
+    command("bb assistants memory search $(make)", 0),
     command("bb assistants recall 3 2", 1),
     command("bb assistants recall 0 1 && rm -rf x", 0),
     command("bb assistants recall 1 $(rm -rf x)", 0),
@@ -97,6 +102,10 @@ it("drops a plain successful recall but keeps a failed or compound one", () => {
     command("/bin/bash -lc 'bb assistants recall 3 2'", 1),
     command("./run-tests;/bin/sh -c 'bb assistants recall 21 1'", 0),
   ])).toEqual([
+    ["tool", "$ bb assistants memory search foo; make"],
+    ["echo", "out\nexit 0"],
+    ["tool", "$ bb assistants memory search $(make)"],
+    ["echo", "out\nexit 0"],
     ["tool", "$ bb assistants recall 3 2"],
     ["echo", "out\nexit 1"],
     ["tool", "$ bb assistants recall 0 1 && rm -rf x"],

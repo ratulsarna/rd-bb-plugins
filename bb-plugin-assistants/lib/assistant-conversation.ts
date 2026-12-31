@@ -125,7 +125,7 @@ export async function assistantConversationContext(bb: BbPluginApi, threadId: st
       const hostIds = [hostId];
       for (const folderId of ["assistants", "vault"]) {
         const synced = await bb.sdk.plugins.callRpc({
-          pluginId: "private-sync", method: "sync", input: { folderId, hostIds, timeoutMs: 30_000 }, outputSchema: folderSchema,
+          pluginId: "private-sync", method: "sync", input: { folderId, hostIds, timeoutMs: 120_000 }, outputSchema: folderSchema,
         });
         if (synced.id !== folderId || hostIds.some((id) => !synced.nodes.some((node) => node.hostId === id && node.ready && node.phase === "ready" && node.path === (folderId === "assistants" ? machine(id).assistantsRoot : machine(id).vaultPath))))
           throw new Error(`Private Sync ${folderId} barrier did not confirm the mapped nodes`);

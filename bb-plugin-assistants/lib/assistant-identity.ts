@@ -34,6 +34,17 @@ export function isPipelineCardThread(thread: {
   return thread.parentThreadId === null && thread.originPluginId === "pipeline";
 }
 
+/** A live root conversation of the fleet: one Bots row. */
+export function isBotThread(
+  thread: { projectId: string; parentThreadId: string | null; originPluginId: string | null } &
+    ({ isArchived: boolean } | { archivedAt: number | null }),
+  projectId: string,
+): boolean {
+  return thread.projectId === projectId && thread.parentThreadId === null &&
+    !("isArchived" in thread ? thread.isArchived : thread.archivedAt != null) &&
+    !isPipelineCardThread(thread);
+}
+
 /** The home directory segment that is Sam, in every host's fleet root. */
 export const SAM_HOME_SEGMENT = "sam";
 

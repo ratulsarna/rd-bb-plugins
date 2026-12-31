@@ -134,8 +134,8 @@ describe("assistant machine creation through the public SDK host", () => {
       return call.method === "sync" ? [call.input] : [];
     });
     expect(barriers).toEqual([
-      { folderId: "assistants", hostIds: ["target"], timeoutMs: 30_000 },
-      { folderId: "vault", hostIds: ["target"], timeoutMs: 30_000 },
+      { folderId: "assistants", hostIds: ["target"], timeoutMs: 120_000 },
+      { folderId: "vault", hostIds: ["target"], timeoutMs: 120_000 },
     ]);
   });
 

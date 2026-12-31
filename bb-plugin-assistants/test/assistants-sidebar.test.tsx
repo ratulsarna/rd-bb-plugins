@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { roles } from "@/lib/role-models";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -815,4 +816,43 @@ describe("collapse keys carry over", () => {
     expect(within(inbox).getByText("Inbox (1)")).toBeDefined();
     expect(within(inbox).queryByText("Plain work")).toBeNull();
   });
+});
+
+it("edits a hidden bot independently, resets one role, and saves all scopes together", async () => {
+  configureFakeSdk({
+    projects: [sidebarProject("bots", "assistants")],
+    threads: ["Ada", "Bea"].map(id => thread(id, { projectId: "bots", environment: { id } as BoardThread["environment"] })),
+    assistantIdentities: { Ada: "bots:ada", Bea: "bots:bea" },
+    hiddenAssistants: ["bots:bea"],
+    deferRpc: ["assistantModels", "saveAssistantModels"],
+  });
+  renderList();
+  fireEvent.click(await screen.findByRole("button", { name: "Assistant models" }));
+  const defaults = Object.fromEntries(roles.map(role => [role, { providerId: "pi", model: role, reasoningLevel: "high" }]));
+  await act(async () => resolvePendingRpc("assistantModels", "oldest", {
+    machines: [{ id: "host", name: "Server" }], settings: { revision: 3, defaults, overrides: {} },
+  }));
+  const apply = await screen.findByRole("combobox", { name: /Apply to/ });
+  const select = (value: string) => fireEvent.change(apply, { target: { value } });
+  const click = (role: string, name: string) => fireEvent.click(within(screen.getByRole("group", { name: role })).getByText(name));
+  select("bots:bea");
+  click("Workhorse", "Override");
+  click("Workhorse", "workhorse");
+  click("Oracle", "Override");
+  select("");
+  click("Oracle", "oracle");
+  select("bots:bea");
+  click("Oracle", "Use default");
+  expect(screen.getByText(/pi · oracle-edited · high/)).toBeTruthy();
+  select("bots:ada");
+  expect(screen.getByText(/pi · workhorse · high/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Save changes"));
+  expect(rpcCalls.find(call => call.method === "saveAssistantModels")?.input).toEqual({
+    revision: 3, defaults: { ...defaults, oracle: { ...defaults.oracle, model: "oracle-edited" } },
+    overrides: { "bots:bea": { workhorse: { ...defaults.workhorse, model: "workhorse-edited" } } },
+  });
+  await act(async () => rejectPendingRpc("saveAssistantModels", "oldest", new Error("changed elsewhere")));
+  expect(screen.getByRole("alert").textContent).toContain("changed elsewhere");
+  select("bots:bea");
+  expect(screen.getByText("workhorse-edited")).toBeTruthy();
 });

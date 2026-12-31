@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { HOOK_COMMAND, HOOK_SCRIPT } from "./hook";
+import { ON_DEMAND } from "./prompt";
 import { IDENTITY, settle, world } from "./world";
 
 const dirs: string[] = [];
@@ -16,8 +17,8 @@ afterEach(async () => {
 /** Runs `command` as Claude Code would, with a fake `bb` that prints `stdout` and exits `code`. */
 function runIn(home: string, command: string, { stdout = "", code = 0, source = "startup", threadId = "thr_main" as string | null } = {}) {
   const bb = path.join(home, "fake-bb");
-  fs.writeFileSync(bb, `#!/bin/sh\necho "$@" > "${home}/args"\n${code !== 0 ? 'echo "plugin not running" >&2; exit 1' : `printf '%s' '${stdout}'`}\n`, { mode: 0o755 });
-  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, BB_CLI: bb, CLAUDE_PROJECT_DIR: home, ...(threadId ? { BB_THREAD_ID: threadId } : {}) };
+  fs.writeFileSync(bb, `#!/bin/sh\necho "$@" > "${home}/args"\n${code !== 0 ? 'echo "plugin not running" >&2; exit 1' : "printf '%s' \"$FAKE_OUTPUT\""}\n`, { mode: 0o755 });
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, FAKE_OUTPUT: stdout, BB_CLI: bb, CLAUDE_PROJECT_DIR: home, ...(threadId ? { BB_THREAD_ID: threadId } : {}) };
   return execFileSync("sh", ["-c", command], { env, input: JSON.stringify({ source }) }).toString();
 }
 
@@ -36,6 +37,19 @@ describe("memory SessionStart hook script", () => {
     expect(fs.readFileSync(file, "utf8")).toBe("# Memory\n<chat>\n</chat>\n");
     expect(out).toContain(`Before you reply or do anything else, read ${file} in full`);
     expect(fs.readFileSync(path.join(home, "args"), "utf8").trim()).toBe(`assistants memory view --home ${home}`);
+  });
+
+  it("inlines the guide without overwriting the recap, but keeps switch proofs and clears on the file path", () => {
+    const { home, file, again } = run({ stdout: "# Memory from startup" });
+    const args = () => fs.readFileSync(path.join(home, "args"), "utf8").trim();
+    expect(again({ source: "compact", stdout: ON_DEMAND })).toBe(ON_DEMAND);
+    expect(args()).toBe(`assistants memory view --home ${home} --compact`);
+    expect(fs.readFileSync(file, "utf8")).toBe("# Memory from startup\n");
+    expect(again({ source: "compact", stdout: "# Memory with proof" })).toContain(`read ${file} in full`);
+    expect(fs.readFileSync(file, "utf8")).toBe("# Memory with proof\n");
+    expect(again({ source: "clear", stdout: "# Memory after clear" })).toContain(`read ${file} in full`);
+    expect(args()).toBe(`assistants memory view --home ${home}`);
+    expect(fs.readFileSync(file, "utf8")).toBe("# Memory after clear\n");
   });
 
   it("leaves every other session alone: empty answer, no thread, or a resume", () => {

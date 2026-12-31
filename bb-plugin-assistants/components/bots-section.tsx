@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
   ArrowRight01Icon,
+  Settings01Icon,
   ViewIcon,
   ViewOffSlashIcon,
 } from "@hugeicons/core-free-icons";
@@ -14,6 +15,7 @@ import {
   experimental_useSidebarThreadSplit as useSidebarThreadSplit,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
+import { RoleSettings } from "./role-settings";
 import { ComposeDialog } from "@/components/compose-dialog";
 import { CollapsibleSection } from "inbox-core/components/section";
 import { SortableRows } from "inbox-core/components/sortable-rows";
@@ -21,7 +23,8 @@ import type { RowReorder } from "inbox-core/components/sidebar-row";
 import { assistantDisplayOrder, projectAssistantReorder } from "@/lib/assistant-order";
 import { useAssistantAvatars } from "@/lib/use-assistant-avatars";
 import { useAssistantMemory } from "@/lib/use-assistant-memory";
-import { isBotThread, type BotsData } from "@/lib/use-bots-data";
+import type { BotsData } from "@/lib/use-bots-data";
+import { isBotThread } from "@/lib/assistant-identity";
 import { usePortalScopeProps } from "inbox-core/lib/portal-scope";
 import { toast } from "sonner";
 import type { assistantRpcContract } from "@/server";
@@ -55,6 +58,7 @@ export function BotsSection({
   const navigate = useBbNavigate();
   const memory = useAssistantMemory();
   const rpc = useRpc<typeof assistantRpcContract>();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [restartThreadId, setRestartThreadId] = useState<string | null>(null);
   const [editingThreadId, setEditingThreadId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -182,15 +186,22 @@ export function BotsSection({
         defaultExpanded
         forceExpanded={isSearching}
         headerAction={
-          canTuck ? (
-            <button
-              type="button"
-              onClick={() => setShowAll((current) => !current)}
-              className="shrink-0 text-[10px] font-medium text-muted-foreground/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {showAll ? "Show less" : "Show more"}
+          <>
+            {canTuck && (
+              <button
+                type="button"
+                onClick={() => setShowAll((current) => !current)}
+                className="shrink-0 text-[10px] font-medium text-muted-foreground/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {showAll ? "Show less" : "Show more"}
+              </button>
+            )}
+            <button type="button" title="Assistant models" aria-label="Assistant models"
+              className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => setSettingsOpen(true)}>
+              <HugeiconsIcon icon={Settings01Icon} className="size-3.5" />
             </button>
-          ) : undefined
+          </>
         }
       >
         <SortableRows
@@ -248,6 +259,11 @@ export function BotsSection({
           )}
         </SortableRows>
       </CollapsibleSection>
+      {settingsOpen && <RoleSettings
+        homes={new Map(allRows.flatMap(({ identity, thread }) =>
+          identity?.startsWith(`${projectId}:`) ? [[identity, { name: nameOf(thread), host: thread.host?.id }]] : []))}
+        onClose={() => setSettingsOpen(false)}
+      />}
       <ComposeDialog
         replaceThreadId={restartThreadId}
         onClose={() => setRestartThreadId(null)}

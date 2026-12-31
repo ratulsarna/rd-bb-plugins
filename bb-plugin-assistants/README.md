@@ -1,5 +1,37 @@
 # Assistants
 
+## Assistant models
+
+Open the gear beside **Bots**. Edit **Shared defaults** or choose a home in
+**Apply to** and click **Override** on individual roles. **Use default** removes
+a pin. **Save changes** saves edits across all scopes together. The catalog
+machine controls which models the picker lists. It does not move any threads.
+
+On first load, the plugin copies the current Pipeline choices into its own
+database. Subsequent changes are independent.
+Overrides follow an assistant's home across machines, including replacement chats.
+The Pipeline plugin supplies one role table when a provider session starts.
+Direct helpers inherit their root assistant's choices even across projects.
+Pipeline cards and their descendants use Pipeline settings. The table guides
+delegation and reviews. It leaves chat models, memory and review counts alone.
+
+A live session keeps its instructions. For an idle main chat with memory on,
+**Refresh rules** stops the provider and compacts on the latest instructions.
+
+## Temporary Codex child reports
+
+Enable **Temporary Codex child reports** in Assistants settings or run
+`bb plugin config assistants set temporaryCodexReports true`. The plugin
+keeps the Codex provider’s `childReportThreads` setting in sync with active
+Codex conversations in Bots, including replacements and switches. Pipeline
+cards, child threads and side chats are excluded. Other explicit provider
+opt-ins stay in place. Set the switch to `false` to remove the managed IDs.
+
+On supported Codex sessions, individual completed reports arrive as tool
+output. Compaction can drop the body, and the original remains in bb.
+Existing messages stay in the session. Changing the setting leaves goals
+and memory intact.
+
 ## Inbox
 
 The thread list (Pinned, Inbox, Snoozed, Settled) comes from `inbox-core`, a
@@ -63,7 +95,7 @@ only source metadata establishes identity. Source files are not read.
 Cross-machine creation requires enabled sync. When sync is enabled, paused or
 unready destination nodes block creation. Before spawning, `private-sync.sync`
 runs for `assistants` and `vault`, each with only the destination host and a
-30-second timeout. Both results must confirm the mapped ready nodes. The
+two-minute timeout. Both results must confirm the mapped ready nodes. The
 plugin then rereads source metadata, mappings, readiness, and destination files.
 Disabled sync permits a same-machine local start after destination checks.
 The flow copies no files. Sam's journal pointers use the destination vault.
@@ -82,29 +114,6 @@ it is open, and in search results.
 Assistant titles, identity-based subtitles and ordering stay shared across
 machines. Bots uses the first project whose lowercase name is `assistants`;
 a second project named `Assistants` is not hidden by capitalization.
-
-## Short Oracle reports
-
-Set `shortOracleReports` to a comma-separated list of assistant home
-names. It defaults to empty. Only a direct child titled
-`<home> Oracle YYYY-MM-DD` of the current memory-enabled main chat
-receives the instructions. The home match ignores case. Forks and
-side chats are excluded. A running Oracle may need to resume its
-provider session to pick up a settings change.
-
-Keep parent notifications on `auto`. The Oracle aims for 400 characters
-for routine replies, preserving each decision and next action. It gives
-blockers, failures, questions and approval requests in full. This is
-guidance to the Oracle. The plugin never intercepts or clips messages.
-
-For longer supporting evidence, the Oracle posts one progress message
-starting with `Full review` on its own line, then immediately runs
-`bb assistants report-link`. The command returns a link to that exact
-message in the calling thread. A new request, another tool result or
-a missing review makes the command fail so the Oracle can give the full
-answer instead. Read the linked reply with
-`bb thread log <child-id> --message <seq>`, even after later replies.
-The original review lives in the child thread. Keep that history.
 
 ## Memory
 
@@ -129,10 +138,28 @@ standalone read stays out of the log. If the session was already running
 when memory was enabled, stop it when idle so it picks up the instruction
 on the next turn. The summary model is independent of the chat model.
 
-On Claude Code, a `SessionStart` hook hands it the view again: on startup,
-clear and compact, for the main chat only, it writes `memory view` to
-`<home>/nosync/bb-memory-<thread>.md` and tells the agent to read that file
-before anything else. A resume keeps its memory in context and gets nothing,
+After compaction, every memory-enabled Codex and Claude Code main chat
+gets a short guide to search and recall. Codex uses the latest bb events
+to identify the first memory read after compaction. Claude Code supplies
+the session start reason directly. Startup, clear, model switch and
+uncertain session boundaries keep the normal recap. Use `bb assistants memory view --home "$PWD" --full`
+to request it explicitly. Logging and background summaries continue.
+
+Search scans stored messages newest first, including imported history and
+messages still awaiting summaries. It matches all terms in one record,
+case-insensitively, as literal substrings. It returns up to eight excerpts
+with IDs, local dates and kinds. For example, use
+`bb assistants memory search "login emulator" --from user`, then open
+an original with `bb assistants recall <id> 1`. Check for later changes
+before acting on an approval. A missing match may reflect different wording,
+split messages or clipped tool output.
+
+On Claude Code, a `SessionStart` hook writes the main chat's startup or clear
+recap to `<home>/nosync/bb-memory-<thread>.md` and tells the agent to
+read it. On compaction the hook passes `--compact` to `memory view` and
+returns the guide directly, leaving the last recap on disk. Use the live
+memory command for an up-to-date recap.
+A resume keeps its memory in context and gets nothing,
 as does every other session in the home. If the command fails, only a chat
 that already has such a file is told. `memory on` installs the hook in the
 home: the script at `.claude/hooks/bb-memory-session-start.sh` and one entry
@@ -162,7 +189,7 @@ What is logged: the main chat's user messages, the assistant's replies, its
 tool calls and their output, and reports other threads send into it. What is
 not: reasoning, plans, a subagent's own transcript (its call and report are
 logged), blocks bb marks agent-only, and a successful plain
-`bb assistants recall` or `date` call. Tool output over 30,000 characters
+`bb assistants recall`, `date` or `memory search` call. Tool output over 30,000 characters
 keeps its head and tail.
 
 Shell commands and their successful results can share a summary call.
@@ -205,14 +232,15 @@ write stops an import; run it again to resume.
 | `bb assistants recall <id> [n]` | Open line `id+n` of the view into its two halves; `n = 1` gives the message whole. |
 | `bb assistants date <id>` | The date and time of message `id`, zone named in words first (`2026-08-17 10:30 UTC+05:30 (2026-08-17T10:30:00+05:30)`), so a model converts it to the user's time zone. |
 | `bb assistants memory rebuild <thread-id> <id>` | Summarize again every line from message `id` on, after a prompt change. Old lines serve the view until their new ones land; `memory status` shows the lines left. A message logged as the user's that a script sent (`[heartbeat]`, `[bb automation …]`) becomes work. Pause summaries while it starts. |
-| `bb assistants memory view --home <dir>` | Returns the rules and current view for the main chat in its own home. Returns nothing for helpers and other homes. |
+| `bb assistants memory search <terms> [--from <kind>] [--before <id>]` | Find stored originals. Use the oldest ID as an exclusive cursor. Kinds are user, unii (assistant), work, tool, echo and note. |
+| `bb assistants memory view --home <dir> [--full]` | Returns the current view or search guide for the main chat in its own home. Returns nothing for helpers and other homes. |
 | `bb assistants refresh <thread-id>` \| `--all` | Put a memory-on assistant's main chat, or every one, on bb's current instructions: stop, then compact. A busy chat is refused; `--all` refreshes the rest and exits 1. |
 | `bb assistants import <thread-id> <source>...` | Before memory is first on: seed the log from old threads (`thr_…`) or absolute JSONL paths on the server (`{kind, text, date}` per line). Runs in the background and resumes when run again. |
 
-`recall` and `date` use the calling thread's assistant; outside a thread pass
+`recall`, `date` and `memory search` use the calling thread's assistant. Outside a thread pass
 `--assistant <thread-id>`.
 
-Settings: `summaryRunner` (`claude` or `pi`),
+Settings include `summaryRunner` (`claude` or `pi`),
 `summaryModel` (`haiku`; for pi `provider/model`, e.g. `zai/glm-5.3-flash`),
 `summaryPool` (8 summary calls at once across all assistants),
 `summaryTarget` (512 bytes asked per line; 512 stays the limit),

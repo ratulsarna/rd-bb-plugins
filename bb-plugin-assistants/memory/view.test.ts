@@ -10,6 +10,93 @@ afterEach(async () => {
 });
 
 describe("bb assistants memory view", () => {
+  it("shortens only a confirmed Codex compaction and falls back to a recap after work, clear or startup", async () => {
+    const w = world();
+    worlds.push(w);
+    plugin(w.bb);
+    await settle();
+    const { runCli } = w.harness.behavior;
+    const id = "thr_main";
+    w.thread(id, { providerId: "codex" });
+    const view = async (...args: string[]) =>
+      (await runCli(["memory", "view", "--home", w.home, ...args], { threadId: id })).stdout;
+    const compact = () => w.emit(id, "item/completed", { item: { type: "contextCompaction" } });
+    w.say(id, "Preserve the whole original");
+    await runCli(["memory", "on", id]);
+    expect(await view()).toContain("Preserve the whole original");
+    compact();
+    w.reply(id, "Checking memory");
+    const brief = await view();
+    expect(brief).toContain("memory search");
+    expect(brief).toContain("</chat>");
+    expect(brief).not.toContain("Preserve the whole original");
+    expect(await view("--full")).toContain("Preserve the whole original");
+    w.emit(id, "system/operation", { operation: "context_clear", status: "completed" });
+    expect(await view()).toContain("Preserve the whole original");
+    compact();
+    w.emit(id, "thread/started", {});
+    expect(await view()).toContain("Preserve the whole original");
+    compact();
+    w.emit(id, "item/completed", { item: { type: "commandExecution", command: "pwd", exitCode: 0 } });
+    expect(await view()).toContain("Preserve the whole original");
+    expect(w.actions).toEqual([]);
+  });
+
+  it("uses Claude's compact signal before bb logs the event, never a stale event on startup or a helper's signal", async () => {
+    const w = world();
+    worlds.push(w);
+    plugin(w.bb);
+    await settle();
+    const { runCli } = w.harness.behavior;
+    const view = async (threadId: string, ...flags: string[]) =>
+      (await runCli(["memory", "view", "--home", w.home, ...flags], { threadId })).stdout;
+    w.thread("helper", { parentThreadId: "thr_main" });
+    w.say("thr_main", "Check with the owner first");
+    await runCli(["memory", "on", "thr_main"]);
+    expect(await view("helper", "--compact")).toBe("");
+    const brief = await view("thr_main", "--compact");
+    expect(brief).toContain("memory search");
+    expect(brief).not.toContain("Check with the owner first");
+    w.emit("thr_main", "item/completed", { item: { type: "contextCompaction" } });
+    expect(await view("thr_main")).toContain("Check with the owner first");
+    expect(await view("thr_main", "--full")).toContain("Check with the owner first");
+  });
+
+  it("finds earlier user decisions across a switch and pages past newer matches without including tool echoes", async () => {
+    const w = world();
+    worlds.push(w);
+    plugin(w.bb);
+    await settle();
+    const { runCli, setSettings } = w.harness.behavior;
+    await setSettings({ summariesPaused: true });
+    const original = "x".repeat(3500) + " Hold #5168 until Q+A\nreview.";
+    w.say("thr_main", original);
+    for (let i = 0; i < 8; i++) w.say("thr_main", `Q+A for #5168 version ${i}`);
+    w.say("thr_main", "Another #5168");
+    w.emit("thr_main", "item/completed", { item: {
+      type: "commandExecution", command: "cat results", aggregatedOutput: "Q+A #5168 echo", exitCode: 0,
+    } });
+    await runCli(["memory", "on", "thr_main"]);
+    await runCli(["memory", "off", "thr_main"]);
+    w.thread("thr_codex", { providerId: "codex" });
+    await runCli(["memory", "on", "thr_codex"]);
+    const query = (...args: string[]) => runCli(["memory", "search", ...args], { threadId: "thr_codex" });
+    const first = await query("#5168 q+a", "--from", "user");
+    expect(first.stdout).toContain("--before 1");
+    expect(first.stdout).not.toMatch(/echo|Another|Hold/);
+    expect(first.stdout!.indexOf("version 7")).toBeLessThan(first.stdout!.indexOf("version 0"));
+    const older = await query("#5168 q+a", "--before", "1");
+    expect(older.stdout).toContain("0 |");
+    expect(older.stdout).toContain("Hold #5168 until Q+A review.");
+    expect(older.stdout!.length).toBeLessThan(500);
+    expect((await runCli(["recall", "0", "1"], { threadId: "thr_codex" })).stdout).toBe(`user: ${original}\n`);
+    expect((await query("#5168", "--from", "echo")).stdout).toContain("Q+A #5168 echo");
+    w.say("thr_codex", "Withdraw permission for #5168");
+    expect((await query("#5168", "--from", "user")).stdout!.split("\n")[1]).toContain("Withdraw permission");
+    for (const args of [[" "], ["q", "--before", "-1"], ["q", "--from", "users"], ["q", "--unknown"]])
+      expect((await query(...args)).exitCode).toBe(1);
+  });
+
   it("keeps one log through Claude → Codex → Claude, without feeding the snapshot back into it", async () => {
     const w = world();
     worlds.push(w);
@@ -45,7 +132,7 @@ describe("bb assistants memory view", () => {
     } });
     w.reply("thr_codex", "after switch");
     w.emit("thr_codex", "item/completed", { item: { type: "contextCompaction" } });
-    expect(await view("thr_codex")).toContain("0+1|user: before switch\n1+1|unii: after switch\n</chat>");
+    expect(await view("thr_codex")).toContain("memory search");
     await bind("off", "thr_codex");
     expect(await instructions("thr_codex")).toBeFalsy();
     delete w.failures.files;

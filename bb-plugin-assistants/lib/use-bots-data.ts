@@ -1,9 +1,8 @@
 import { useMemo } from "react";
 import {
   experimental_useSidebarThreads as useSidebarThreads,
-  type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
-import { isPipelineCardThread, selectedAssistantsProjectId } from "@/lib/assistant-identity";
+import { isBotThread, selectedAssistantsProjectId } from "@/lib/assistant-identity";
 import { useAssistantHidden, type AssistantHiddenApi } from "@/lib/use-assistant-hidden";
 import { useAssistantIdentities, type AssistantIdentitiesApi } from "@/lib/use-assistant-identities";
 import { useAssistantOrder, type AssistantOrderApi } from "@/lib/use-assistant-order";
@@ -19,16 +18,6 @@ export interface BotsData {
   subtitles: AssistantSubtitlesApi;
   /** True once the threads, the order, the hidden bots, the subtitles and the current rows' identities have landed. */
   loaded: boolean;
-}
-
-/** A live root conversation of the fleet: one Bots row. */
-export function isBotThread(thread: PluginSidebarThread, projectId: string): boolean {
-  return (
-    thread.projectId === projectId &&
-    thread.parentThreadId === null &&
-    !thread.isArchived &&
-    !isPipelineCardThread(thread)
-  );
 }
 
 /**

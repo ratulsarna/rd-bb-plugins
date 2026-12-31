@@ -17,9 +17,6 @@ export function createMemorySwitch(bb: BbPluginApi, memory: MemoryService) {
   const switching = new Set<string>();
   const previews = new Map<string, Preview>();
   const held = new Set<string>();
-  bb.experimental_hooks.on("message.dispatch", ({ thread }) => held.has(thread.id)
-    ? { action: "wait", reason: "Moving the assistant to its new chat" }
-    : { action: "proceed" });
   bb.events.on("thread.failed", ({ thread, error }) => previews.get(thread.id)?.controller.abort(error));
   bb.onDispose(() => {
     for (const preview of previews.values()) preview.controller.abort();
@@ -187,5 +184,5 @@ export function createMemorySwitch(bb: BbPluginApi, memory: MemoryService) {
     }
   }
 
-  return { previews, replace };
+  return { previews, replace, isHeld: (id: string) => held.has(id) };
 }

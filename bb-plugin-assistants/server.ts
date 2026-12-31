@@ -10,7 +10,10 @@ import { INBOX_MIGRATIONS, registerInbox } from "inbox-core/server";
 // Relative on purpose: a path install loads server.ts directly, where the
 // bundler's "@/" alias does not exist.
 import { ASSISTANTS_PROJECT_NAME, createIdentityResolver, isPipelineCardThread } from "./lib/assistant-identity";
-import { ORACLE_REPORT, reportLink } from "./lib/oracle-report";
+import { registerCodexReports } from "./lib/codex-reports";
+import { ROLE_THREADS, registerRoleThreads } from "./lib/role-threads";
+import { choice, choicesFor, modelSettings, roles, type Role } from "./lib/role-models";
+import { createRoleStore, REMOVE_CODER, ROLE_MIGRATION } from "./lib/role-store";
 import {
   assistantConversationContext,
   assistantDestinationSchema,
@@ -27,6 +30,11 @@ import { SUMMARY_RUNNERS } from "./memory/summarize";
 const threadIdInput = z.object({ threadId: z.string().trim().min(1) });
 
 export const assistantRpcContract = defineRpcContract({
+  assistantModels: {
+    input: z.null(),
+    output: z.object({ settings: modelSettings, machines: z.array(z.object({ id: z.string(), name: z.string() })) }),
+  },
+  saveAssistantModels: { input: modelSettings, output: modelSettings },
   assistantSeeds: {
     input: threadIdInput,
     output: z.object({
@@ -181,8 +189,14 @@ export default function plugin(bb: BbPluginApi) {
     `CREATE TABLE assistant_hidden (
        identity TEXT PRIMARY KEY
      )`,
+    ROLE_MIGRATION,
+    REMOVE_CODER,
+    ROLE_THREADS,
   ]);
   registerInbox(bb, db);
+  const models = createRoleStore(db);
+  try { models.get(); }
+  catch (error) { bb.log.warn(`Could not initialize assistant models: ${String(error)}`); }
 
   const identityOfEnvironment = createIdentityResolver(bb);
 
@@ -242,25 +256,24 @@ export default function plugin(bb: BbPluginApi) {
   const memory = new MemoryService(bb, path.join(path.dirname(db.name), "memory"));
   bb.onDispose(() => memory.dispose());
   const switches = createMemorySwitch(bb, memory);
-  let shortReports = new Set<string>();
+  const roleThreads = registerRoleThreads(bb);
+  bb.experimental_hooks.on("message.dispatch", async (context) => {
+    if (switches.isHeld(context.thread.id)) return { action: "wait", reason: "Moving the assistant to its new chat" };
+    await roleThreads.prepare(context);
+    return { action: "proceed" };
+  });
   bb.agents.configure(({ provider, project, thread, origin }) => {
-    const empty = { tools: [], skills: [] };
-    if (project.name.toLowerCase() !== ASSISTANTS_PROJECT_NAME || origin.pluginId === "side-chat") return empty;
-    if (thread.parentThreadId) {
-      const home = thread.title?.match(/^(.+) Oracle \d{4}-\d{2}-\d{2}$/)?.[1].toLowerCase();
-      if (!home || !shortReports.has(home) || origin.kind === "fork") return empty;
-      const owner = memory.rows().find((row) => row.main === thread.parentThreadId);
-      return owner?.identity === `${project.id}:${home}` ? { ...empty, instructions: ORACLE_REPORT } : empty;
-    }
-    const main = provider.id === "codex" && (switches.previews.has(thread.id) || memory.rows().some((row) => row.main === thread.id));
-    return main ? { ...empty, instructions: CODEX_MEMORY } : empty;
+    const main = provider.id === "codex" && project.name.toLowerCase() === ASSISTANTS_PROJECT_NAME &&
+      !thread.parentThreadId && origin.pluginId !== "side-chat" &&
+      (switches.previews.has(thread.id) || memory.rows().some((row) => row.main === thread.id));
+    return { tools: [], skills: [], instructions: main ? CODEX_MEMORY : undefined };
   });
   const settings = bb.settings.define({
-    shortOracleReports: {
-      type: "string",
-      label: "Short Oracle reports",
-      description: "Comma-separated assistant home names whose daily Oracle should link to detailed reviews. Empty disables this.",
-      default: "",
+    temporaryCodexReports: {
+      type: "boolean",
+      label: "Temporary Codex child reports",
+      description: "For Codex chats in Bots, let compaction drop completed child reports from context. Originals stay in bb.",
+      default: false,
     },
     summaryRunner: {
       type: "select",
@@ -304,12 +317,12 @@ export default function plugin(bb: BbPluginApi) {
       default: false,
     },
   });
-  const configure = ({ shortOracleReports, ...values }: Awaited<ReturnType<typeof settings.get>>) => {
-    shortReports = new Set(shortOracleReports.toLowerCase().split(",").map((name) => name.trim()).filter(Boolean));
+  const refreshReports = registerCodexReports(bb, async () => (await settings.get()).temporaryCodexReports);
+  const configure = ({ temporaryCodexReports, ...values }: Awaited<ReturnType<typeof settings.get>>) => {
     // Reconfiguring the summarizer also retries failed requests.
     if (!isDeepStrictEqual(values, memory.settings)) memory.configure(values);
   };
-  settings.onChange(configure);
+  settings.onChange((values) => { configure(values); refreshReports(); });
   void settings
     .get()
     .then((values) => {
@@ -322,16 +335,10 @@ export default function plugin(bb: BbPluginApi) {
   bb.events.on("thread.archived", ({ thread }) => memory.onGone(thread.id, "archived"));
   bb.events.on("thread.deleted", ({ thread }) => memory.onGone(thread.id, "deleted"));
 
-  // Any thread of an assistant names it: its home's identity.
-  /** The assistant whose home `threadId` runs in, or null. */
-  const assistantOf = async (threadId: string): Promise<string | null> => {
-    const thread = await bb.sdk.threads.get({ threadId });
+  const requireAssistantIdentity = async (target: string | { id: string; environmentId: string | null }): Promise<string> => {
+    const thread = typeof target === "string" ? await bb.sdk.threads.get({ threadId: target }) : target;
     const identity = thread.environmentId ? await storageKeyOfEnvironment(thread.environmentId, true) : "";
-    return identity.includes(":") ? identity : null;
-  };
-  const memoryIdentity = async (threadId: string): Promise<string> => {
-    const identity = await assistantOf(threadId);
-    if (identity === null) throw new Error(`thread ${threadId} is not in an assistant home`);
+    if (!identity.includes(":")) throw new Error(`thread ${thread.id} is not in an assistant home`);
     return identity;
   };
 
@@ -340,9 +347,9 @@ export default function plugin(bb: BbPluginApi) {
    * for anyone else, helpers in its home included. A `claude` the main chat starts elsewhere inherits
    * its thread id but not its home. Throws only when it cannot tell.
    */
-  const viewCommand = async (threadId: string | undefined, home: string | undefined): Promise<string> => {
+  const viewCommand = async (threadId: string | undefined, home: string | undefined, flag?: "--full" | "--compact"): Promise<string> => {
     if (threadId === undefined || home === undefined) return "";
-    const { environmentId } = await bb.sdk.threads.get({ threadId });
+    const { environmentId, providerId } = await bb.sdk.threads.get({ threadId });
     if (!environmentId) return "";
     const resolved = await identityOfEnvironment(environmentId);
     if (!resolved.ok || resolved.awaitingSource) throw new Error(`could not tell which assistant ${threadId} belongs to; try again`);
@@ -352,13 +359,21 @@ export default function plugin(bb: BbPluginApi) {
     if (!s.on || (s.main !== threadId && preview?.identity !== resolved.identity)) return "";
     const { path: envPath } = await bb.sdk.environments.get({ environmentId });
     if (envPath === null || path.resolve(envPath) !== path.resolve(home)) return "";
-    return preview?.view ?? memory.snapshot(resolved.identity, threadId);
+    if (preview) return preview.view;
+    const purpose = providerId === "codex" && !flag ? "detect"
+      : providerId === "claude-code" && flag === "--compact" ? "compact"
+      : "session";
+    return memory.snapshot(resolved.identity, threadId, purpose);
   };
 
   const USAGE = {
-    "report-link": "usage: bb assistants report-link",
+    models: [
+      "usage: bb assistants models [--assistant <thread-id>] [--json]",
+      "       bb assistants models set <role> <provider> <model> <reasoning> [serviceTier] (--shared | --assistant <thread-id>)",
+      "       bb assistants models use-default <role> --assistant <thread-id>",
+    ].join("\n"),
     subtitle: "usage: bb assistants subtitle <thread-id> [text… | --clear]",
-    memory: "usage: bb assistants memory on|off|status <thread-id> [--clear] | rebuild <thread-id> <from-message-id> | view --home <dir>",
+    memory: "usage: bb assistants memory on|off|status <thread-id> [--clear] | rebuild <thread-id> <from-message-id> | view --home <dir> [--full] | search <terms> [--from user|unii|work|tool|echo|note] [--before <id>] [--assistant <thread-id>]",
     recall: "usage: bb assistants recall <id> [n] [--assistant <thread-id>]",
     date: "usage: bb assistants date <id> [--assistant <thread-id>]",
     import: "usage: bb assistants import <thread-id> <thread-id|/path/to/file.jsonl>...",
@@ -408,7 +423,7 @@ export default function plugin(bb: BbPluginApi) {
   const memoryCommand = async (action: string, threadId: string, flag: string | undefined, caller: string | undefined) => {
     if (action !== "status" || flag === "--clear") await refuseCardThreads(threadId, caller);
     if (action === "on") return `Memory on for ${await memory.on(threadId)}, main chat ${threadId}`;
-    const identity = await memoryIdentity(threadId);
+    const identity = await requireAssistantIdentity(threadId);
     if (action === "off") {
       await memory.off(identity, threadId);
       return `Memory off for ${identity}; its log, recall and date stay`;
@@ -421,48 +436,115 @@ export default function plugin(bb: BbPluginApi) {
     throw new Error(USAGE.memory);
   };
 
-  /** recall and date: the calling thread's assistant, or `--assistant <thread-id>`. */
-  const readMemory = async (args: string[], callerThreadId: string | undefined) => {
+  /** Read the calling thread's assistant, or `--assistant <thread-id>`. */
+  const assistantTarget = (args: string[], callerThreadId: string | undefined) => {
     const k = args.indexOf("--assistant");
     const threadId = k >= 0 ? args[k + 1] : callerThreadId;
     if (!threadId) throw new Error("run this inside an assistant's thread, or pass --assistant <thread-id>");
-    const numbers = (k >= 0 ? [...args.slice(0, k), ...args.slice(k + 2)] : args).map(Number);
-    return { identity: await memoryIdentity(threadId), numbers };
+    return { threadId, rest: k >= 0 ? [...args.slice(0, k), ...args.slice(k + 2)] : args };
+  };
+
+  const parseModelWriteArgs = (args: string[]) => {
+    const positional: string[] = [];
+    let assistant: string | undefined;
+    let shared = false;
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === "--assistant") {
+        if (assistant !== undefined) throw new Error("Pass --assistant once");
+        const value = args[++i];
+        if (!value || value.startsWith("--")) throw new Error("--assistant needs a thread id");
+        assistant = value;
+      } else if (arg === "--shared") {
+        if (shared) throw new Error("Pass --shared once");
+        shared = true;
+      } else if (arg.startsWith("--")) {
+        throw new Error(`Unknown option: ${arg}`);
+      } else {
+        positional.push(arg);
+      }
+    }
+    return { positional, assistant, shared };
+  };
+  const formatChoice = (value: { providerId: string; model: string; reasoningLevel: string; serviceTier?: string }) =>
+    [value.providerId, value.model, value.reasoningLevel, value.serviceTier].filter(Boolean).join(" ");
+
+  const assistantArgs = async (args: string[], callerThreadId: string | undefined) => {
+    const { threadId, rest } = assistantTarget(args, callerThreadId);
+    return { identity: await requireAssistantIdentity(threadId), rest };
   };
 
   bb.cli.register({
     name: "assistants",
     summary: "Assistant sidebar helpers",
     commands: [
+      { name: "models", summary: "Show the assistant's current helper and review models as JSON", usage: USAGE.models },
       { name: "subtitle", summary: "Show, set, or clear an assistant's sidebar subtitle", usage: USAGE.subtitle },
       { name: "memory", summary: "Turn an assistant's endless conversation on or off, or show its state", usage: USAGE.memory },
       { name: "recall", summary: "Open a line of this assistant's memory view; n = 1 gives the message whole", usage: USAGE.recall },
       { name: "date", summary: "The date and time of a message in this assistant's memory", usage: USAGE.date },
       { name: "import", summary: "Seed an assistant's memory with past threads or a JSONL file, before memory is on", usage: USAGE.import },
       { name: "refresh", summary: "Put a memory-on assistant, or all of them, on the current instructions: stop, then compact", usage: USAGE.refresh },
-      { name: "report-link", summary: "Link to the full review just posted in this thread", usage: USAGE["report-link"] },
     ],
     run: async (argv, ctx) => {
       const [command, ...args] = argv;
       try {
         switch (command) {
-          case "report-link":
-            if (!ctx?.threadId || args.length) break;
-            return { exitCode: 0, stdout: `${await reportLink(bb, ctx.threadId)}\n` };
+          case "models": {
+            if (args[0] === "set") {
+              const { positional, assistant, shared } = parseModelWriteArgs(args.slice(1));
+              if ((assistant !== undefined) === shared) break;
+              const [roleName, providerId, model, reasoningLevel, serviceTier, ...extra] = positional;
+              if (!roleName || !providerId || !model || !reasoningLevel || extra.length > 0) break;
+              if (!roles.includes(roleName as Role)) throw new Error(`Unknown role "${roleName}". Use one of: ${roles.join(", ")}`);
+              const parsed = choice.safeParse({ providerId, model, reasoningLevel, ...(serviceTier ? { serviceTier } : {}) });
+              if (!parsed.success) throw new Error(`Invalid model choice: ${parsed.error.issues.map(issue => `${issue.path.join(".") || "choice"}: ${issue.message}`).join("; ")}`);
+              const identity = assistant === undefined ? null : await requireAssistantIdentity(await roleThreads.homeThread(assistant));
+              const saved = models.setChoice(identity, roleName as Role, parsed.data);
+              const effective = identity === null ? saved.defaults[roleName as Role] : choicesFor(saved, identity)[roleName as Role];
+              return { exitCode: 0, stdout: `${identity === null ? "Shared default" : `Override for ${identity}`} ${roleName}: ${formatChoice(effective)}\n` };
+            }
+            if (args[0] === "use-default") {
+              const { positional, assistant, shared } = parseModelWriteArgs(args.slice(1));
+              if (shared || assistant === undefined || positional.length !== 1) break;
+              const [roleName] = positional;
+              if (!roles.includes(roleName as Role)) throw new Error(`Unknown role "${roleName}". Use one of: ${roles.join(", ")}`);
+              const identity = await requireAssistantIdentity(await roleThreads.homeThread(assistant));
+              const hadOverride = models.get().overrides[identity]?.[roleName as Role] !== undefined;
+              const saved = models.clearOverride(identity, roleName as Role);
+              const effective = choicesFor(saved, identity)[roleName as Role];
+              return { exitCode: 0, stdout: `${hadOverride ? "Cleared" : "No"} ${roleName} override for ${identity}; using ${formatChoice(effective)}\n` };
+            }
+            const { threadId, rest } = assistantTarget(args, ctx?.threadId);
+            if (rest.length && (rest.length !== 1 || rest[0] !== "--json")) break;
+            const identity = await requireAssistantIdentity(await roleThreads.homeThread(threadId));
+            return { exitCode: 0, stdout: JSON.stringify(choicesFor(models.get(), identity), null, 2) + "\n" };
+          }
           case "subtitle":
             if (!args[0]) break;
             return await subtitleCommand(args[0], args.slice(1));
           case "memory":
-            if (args[0] === "view" && args[1] === "--home" && args.length === 3) return { exitCode: 0, stdout: await viewCommand(ctx?.threadId, args[2]) };
+            if (args[0] === "view") {
+              const [, option, home, flag] = args;
+              if (option !== "--home" || !home || args.length > 4) break;
+              if (flag !== undefined && flag !== "--full" && flag !== "--compact") break;
+              return { exitCode: 0, stdout: await viewCommand(ctx?.threadId, home, flag) };
+            }
+            if (args[0] === "search") {
+              const { identity, rest } = await assistantArgs(args.slice(1), ctx?.threadId);
+              return { exitCode: 0, stdout: await memory.search(identity, rest) + "\n" };
+            }
             if (!args[0] || !args[1]) break;
             return { exitCode: 0, stdout: `${await memoryCommand(args[0], args[1], args[2], ctx?.threadId)}\n` };
           case "recall": {
-            const { identity, numbers: [id, n = 1] } = await readMemory(args, ctx?.threadId);
+            const { identity, rest } = await assistantArgs(args, ctx?.threadId);
+            const [id, n = 1] = rest.map(Number);
             if (id === undefined) break;
             return { exitCode: 0, stdout: `${memory.recall(identity, id, n)}\n` };
           }
           case "date": {
-            const { identity, numbers: [id] } = await readMemory(args, ctx?.threadId);
+            const { identity, rest } = await assistantArgs(args, ctx?.threadId);
+            const [id] = rest.map(Number);
             if (id === undefined) break;
             return { exitCode: 0, stdout: `${memory.date(identity, id)}\n` };
           }
@@ -480,7 +562,7 @@ export default function plugin(bb: BbPluginApi) {
           case "import": {
             if (args.length < 2) break;
             await refuseCardThreads(args[0], ctx?.threadId);
-            memory.startImport(await memoryIdentity(args[0]), args.slice(1));
+            memory.startImport(await requireAssistantIdentity(args[0]), args.slice(1));
             return { exitCode: 0, stdout: `Import started; see bb assistants memory status ${args[0]}\n` };
           }
         }
@@ -494,6 +576,14 @@ export default function plugin(bb: BbPluginApi) {
   });
 
   bb.rpc.register(assistantRpcContract, {
+    async assistantModels() {
+      const machines = (await bb.sdk.hosts.list()).filter(host => host.status === "connected")
+        .map(({ id, name }) => ({ id, name }));
+      return { settings: models.get(), machines };
+    },
+    async saveAssistantModels(input) {
+      return models.save(input);
+    },
     async assistantSeeds({ threadId }) {
       const context = await assistantConversationContext(bb, threadId);
       if (memory.isOn(context.identity)) memory.requireMain(context.identity, threadId);

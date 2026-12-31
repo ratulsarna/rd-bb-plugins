@@ -45,6 +45,10 @@ async function setup() {
     else expect(fs.readFileSync(`${w.home}/.claude/settings.json`, "utf8")).toContain("bb-memory-session-start");
     const snapshot = await view(threadId);
     expect(snapshot).toContain("the very first message");
+    if (t.providerId === "claude-code") {
+      const compact = await behavior.runCli(["memory", "view", "--home", w.home, "--compact"], { threadId });
+      expect(compact.stdout).toBe(snapshot);
+    }
     expect(await view("helper")).toBe("");
     await swaps.duringCheck?.();
     output = swaps.proof ?? snapshot!.trim().split(" ").at(-1)!;
@@ -81,6 +85,7 @@ async function setup() {
 
 it("hands one history, a hidden helper and a scheduled job to Codex and back to Claude", async () => {
   const { w, view, replace } = await setup();
+  w.emit("thr_codex", "item/completed", { item: { type: "contextCompaction" } });
   expect(await replace()).toEqual({ newThreadId: "thr_codex" });
   expect(await view("thr_main")).toBe("");
   expect(w.threads.get("thr_main")!.archivedAt).not.toBeNull();

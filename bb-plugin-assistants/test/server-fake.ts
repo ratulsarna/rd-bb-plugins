@@ -18,8 +18,11 @@ export interface ServerApiOptions {
   machineDirectory?: unknown;
 }
 
+type Cli = Parameters<BbPluginApi["cli"]["register"]>[0]["run"];
+
 export interface ServerApiHarness {
   db: Database.Database;
+  cli: Cli;
   /** The handlers the plugin registered, call them like the rpc would. */
   handlers: Record<string, (input: never) => Promise<unknown>>;
   publishes: Array<{ channel: string; payload: unknown }>;
@@ -34,6 +37,7 @@ export function serverApi(initial: ServerApiOptions = {}): ServerApiHarness {
   const db = new Database(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "inbox-server-")), "data.db"));
   // Like bb's ledger: a restart runs only the statements not applied yet.
   let applied = 0;
+  let cli: Cli;
 
   const publishes: Array<{ channel: string; payload: unknown }> = [];
   const warnings: string[] = [];
@@ -68,8 +72,9 @@ export function serverApi(initial: ServerApiOptions = {}): ServerApiHarness {
           registered = handlers;
         },
       },
-      cli: { register: () => {} },
-      agents: { configure: () => {} },
+      cli: { register: ({ run }: { run: Cli }) => { cli = run; } },
+      agents: { configure: () => {}, contributeInstructions: () => {} },
+      background: { service: () => {} },
       events: { on: () => {} },
       experimental_hooks: { on: () => {}, recheck: async () => {} },
       onDispose: () => {},
@@ -80,6 +85,7 @@ export function serverApi(initial: ServerApiOptions = {}): ServerApiHarness {
         }),
       },
       sdk: {
+        hosts: { list: async () => [] },
         environments: {
           get: async ({ environmentId }: { environmentId: string }) => {
             const env = options.environments?.[environmentId];
@@ -124,6 +130,7 @@ export function serverApi(initial: ServerApiOptions = {}): ServerApiHarness {
 
   return {
     db,
+    get cli() { return cli; },
     get handlers() {
       if (!registered) throw new Error("plugin did not register rpc handlers");
       return registered;

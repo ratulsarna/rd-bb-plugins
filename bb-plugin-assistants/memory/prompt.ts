@@ -7,7 +7,15 @@ import { MEMORY_VIEW } from "./history";
 import { bytes, type Chat, VIEW_HI } from "./tree";
 
 export const CODEX_MEMORY = `At the start of this chat and after every compaction or clear, before any other work, load your memory. A compaction summary is never a substitute, even if it says you already loaded memory.
-Run exactly \`"$BB_CLI" ${MEMORY_VIEW}\` in your assistant home as a standalone command. Use a large output limit (140000 tokens for both exec_command and its wrapper) and read the full result through </chat>. If the output is truncated, read the missing parts. If memory is empty or fails to load, tell the user before continuing. On ordinary follow-ups with the full snapshot still in context, keep using it.`;
+Run exactly \`"$BB_CLI" ${MEMORY_VIEW}\` in your assistant home as a standalone command. Use a large output limit (140000 tokens for both exec_command and its wrapper) and read the full result through </chat>. If the output is truncated, read the missing parts. If memory is empty or fails to load, tell the user before continuing. After compaction the short search guide is sufficient. On ordinary follow-ups keep using the result already in context.`;
+
+export const GUIDE_TITLE = "# Memory available on demand";
+export const ON_DEMAND = `${GUIDE_TITLE}
+<chat>
+Ordinary compaction. Continue from your current context. Your stored history is available without loading a recap.
+For earlier context use \`bb assistants memory search 'keywords'\` (all words in one record, newest first). Add --from user for user records or --before <id> for older matches.
+Open originals with \`bb assistants recall <id> 1\`. Check prior approvals, limits and decisions against originals and look for later changes before relying on them. A missing match proves nothing. For a gap, try other wording or load the recap with \`"$BB_CLI" ${MEMORY_VIEW} --full\`.
+</chat>\n`;
 
 const KINDS = `Each message has a kind:
 - user: the user's words

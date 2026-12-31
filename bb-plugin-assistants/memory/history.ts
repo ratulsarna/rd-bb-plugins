@@ -15,14 +15,18 @@ export const MEMORY_VIEW = 'assistants memory view --home "$PWD"';
 /** Only a standalone read is safe to skip. Codex often uses bb's exported CLI path. */
 function readsMemory(command: string): boolean {
   const args = /^(?:bb|"\$BB_CLI") (.+)$/.exec(script(command))?.[1];
-  return args !== undefined && (args === MEMORY_VIEW || /^assistants (recall|date)( +[\w-]+)*$/.test(args));
+  if (args === undefined) return false;
+  if (args === MEMORY_VIEW || args === MEMORY_VIEW + " --full") return true;
+  if (/^assistants memory search /.test(args)) return !/[;&|<>()$`\\\r\n]/.test(args);
+  return /^assistants (recall|date)( +[\w-]+)*$/.test(args);
 }
 /** Codex runs each command through a shell, as `/bin/bash -lc 'bb assistants recall 21 1'`. */
 const SHELL = /^(?:(?:\/[\w.-]+)*\/)?(?:bash|sh|zsh) -l?c (?:'([^']*)'|"([^"]*)")$/;
 
 /** The command itself, out of one shell wrapper. */
 function script(command: string): string {
-  const wrapped = SHELL.exec(command.trim());
+  // A single quote in the script is printed as a double-quoted quote by bash -lc.
+  const wrapped = SHELL.exec(command.trim().replaceAll(`'"'"'`, '"'));
   return (wrapped ? (wrapped[1] ?? wrapped[2]) : command).trim();
 }
 const DROPPED = new Set(["reasoning", "plan", "contextCompaction", "userMessage"]);

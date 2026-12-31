@@ -8,7 +8,8 @@ import { assistantConversationContext } from "../lib/assistant-conversation";
 import { createIdentityResolver, type ResolvedIdentity } from "../lib/assistant-identity";
 import { requireIdle } from "../lib/idle-thread";
 import { setHook } from "./hook";
-import { snapshot } from "./prompt";
+import { ON_DEMAND, snapshot } from "./prompt";
+import { search } from "./search";
 import { type EventRow, LOGGED_TYPES, recordsOf, spokenDate } from "./history";
 import { dirName, identities, KEPT_WARNINGS, type MemoryState, readState, writeState } from "./state";
 import { Summarizer, type SummaryRunner } from "./summarize";
@@ -433,11 +434,38 @@ export class MemoryService {
     return this.existing(identity).zoom(id, n);
   }
 
+  async search(identity: string, args: string[]): Promise<string> {
+    const { on, main } = this.state(identity);
+    if (on && main) await this.catchUp(identity, main);
+    return search(this.existing(identity).msgs, args, this.settings.timeZone);
+  }
+
+  /** Already-running Codex sessions use the same view command after a clear and a compaction.
+   * Only shorten the first read after a confirmed compaction. Any other work ends that window. */
+  private async justCompacted(threadId: string): Promise<boolean> {
+    try {
+      const events = await this.bb.sdk.threads.events.list({
+        threadId, order: "desc", limit: "8",
+        types: ["item/completed", "thread/started", "thread/context/cleared", "system/operation", "thread/identity"],
+      });
+      for (const event of events) {
+        if (event.type !== "item/completed") return false;
+        const { item } = event.data;
+        if (item.type === "reasoning" || item.type === "agentMessage") continue;
+        return item.type === "contextCompaction" && !item.parentToolCallId;
+      }
+    } catch (error) {
+      this.bb.log.warn(`Using full memory for ${threadId}: ${message(error)}`);
+    }
+    return false;
+  }
+
   /** The memory snapshot `threadId` reads at a session start, after logging what it has already said. */
-  async snapshot(identity: string, threadId: string, purpose: "session" | "switch" = "session"): Promise<string> {
+  async snapshot(identity: string, threadId: string, purpose: "session" | "switch" | "compact" | "detect" = "session"): Promise<string> {
     await this.catchUp(identity, threadId);
     const chat = this.existing(identity);
     chat.saw();
+    if (purpose === "compact" || (purpose === "detect" && await this.justCompacted(threadId))) return ON_DEMAND;
     const { view } = chat.viewBytes();
     const partial = view > VIEW_HI;
     if (partial && purpose === "switch")

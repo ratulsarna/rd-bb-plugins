@@ -374,3 +374,9 @@ export function experimental_NewThreadComposer(props: NewThreadComposerProps) {
       },
     }, "Send"));
 }
+
+export function experimental_ProviderModelPicker({ value, onChange }: {
+  value: { model: string }; onChange(value: { model: string }): void;
+}) {
+  return createElement("button", { onClick: () => onChange({ ...value, model: value.model + "-edited" }) }, value.model);
+}
