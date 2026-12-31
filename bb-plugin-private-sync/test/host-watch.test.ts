@@ -1,3 +1,4 @@
+import { matchesGlob } from "node:path";
 import type { ExperimentalHostWatchListener } from "@get-bb/plugin-sdk";
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import { describe, expect, it } from "vitest";
@@ -22,6 +23,36 @@ const changed = {
 } as const;
 
 describe("host watch ownership through the SDK harness", () => {
+  it("prunes ignored trees at subscription without treating configured names as globs", async () => {
+    let ignores: readonly string[] = [];
+    const host = experimental_createHostEntryHarness(createHostEntry(), {
+      experimental_watch: ({ ignoredPaths = [] }) => {
+        ignores = ignoredPaths;
+        return { dispose: async () => {} };
+      },
+    });
+    const pruned = (path: string) =>
+      ignores.some((glob) => matchesGlob(path, glob));
+    try {
+      await host.experimental_call("watch", {
+        folders: [
+          { ...folder(), ignorePaths: ["bot/build", "bot/[ab]", "bot/*"] },
+        ],
+      });
+      for (const path of [
+        "nosync", "bot/nosync", "bot/sub/scratch", "bot/node_modules",
+        "bot/.claude/cache", "bot/build",
+      ])
+        expect(pruned(path), path).toBe(true);
+      for (const path of [
+        "bot/a", "bot/notes", "bot/scratchpad", "bot/.claude/skills", "other/bot/build",
+      ])
+        expect(pruned(path), path).toBe(false);
+    } finally {
+      await host.experimental_dispose();
+    }
+  });
+
   it("coalesces overlapping requests while a native subscription is being created", async () => {
     const entered = deferred();
     const release = deferred();

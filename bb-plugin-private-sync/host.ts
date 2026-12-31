@@ -16,7 +16,7 @@ import {
   writeChunk,
   writeLink,
 } from "./lib/host-fs";
-import { isIgnored, isSafeRelativePath } from "./lib/paths";
+import { isIgnored, isSafeRelativePath, watchIgnores } from "./lib/paths";
 
 type Context = ExperimentalHostRpcContext<typeof hostSignals>;
 
@@ -175,7 +175,12 @@ export function createHostEntry() {
             };
             try {
               const subscription = await context.experimental_watch(
-                { rootPath: folder.root, debounceMs: 300, maxWaitMs: 2000 },
+                {
+                  rootPath: folder.root,
+                  ignoredPaths: watchIgnores(folder.ignorePaths),
+                  debounceMs: 300,
+                  maxWaitMs: 2000,
+                },
                 async (event) => {
                   if (event.kind !== "changed") return emit(null);
                   const paths = new Set<string>();

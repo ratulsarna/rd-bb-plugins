@@ -33,6 +33,20 @@ const IGNORED_CHILDREN: Readonly<Record<string, ReadonlySet<string>>> = {
 /** Prefix of the plugin's own in-flight temporary files inside a root. */
 export const TEMP_PREFIX = ".bb-private-sync-";
 
+const IGNORED_PREFIXES = [".env.", TEMP_PREFIX];
+
+export function watchIgnores(ignorePaths: readonly string[]): string[] {
+  return [
+    ...Array.from(DEFAULT_IGNORED_NAMES, (name) => `**/${name}`),
+    ...IGNORED_PREFIXES.map((prefix) => `**/${prefix}*`),
+    ...Object.entries(IGNORED_CHILDREN).flatMap(([parent, names]) =>
+      Array.from(names, (name) => `**/${parent}/${name}`),
+    ),
+    // Configured paths are literal. Leave glob-like names to the event filter.
+    ...ignorePaths.filter((path) => !/[!*?(){}[\]]/.test(path)),
+  ];
+}
+
 /** A root-relative POSIX path with no empty, `.` or `..` segment. */
 export function isSafeRelativePath(path: string): boolean {
   if (path === "" || path.length > 4096) return false;
@@ -69,8 +83,7 @@ export function isIgnored(
   for (const [index, segment] of segments.entries()) {
     if (
       DEFAULT_IGNORED_NAMES.has(segment) ||
-      segment.startsWith(".env.") ||
-      segment.startsWith(TEMP_PREFIX) ||
+      IGNORED_PREFIXES.some((prefix) => segment.startsWith(prefix)) ||
       IGNORED_CHILDREN[segments[index - 1] ?? ""]?.has(segment)
     )
       return true;
