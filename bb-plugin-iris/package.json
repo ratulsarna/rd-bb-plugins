@@ -1,0 +1,85 @@
+{
+  "name": "bb-plugin-iris",
+  "version": "1.22.1-local.0",
+  "type": "module",
+  "engines": {
+    "bb": ">=0.51",
+    "bbPluginSdk": ">=0.6.214"
+  },
+  "bb": {
+    "name": "Iris",
+    "description": "Agents show live, interactive UI in chat: charts, tables, plans, diffs, test runs, pickers and small apps, in your theme's colors.",
+    "branding": {
+      "icon": "./assets/icon.svg",
+      "logo": {
+        "light": "./assets/logo-light.svg",
+        "dark": "./assets/logo-dark.svg"
+      },
+      "experimental_icons": {
+        "mark": "./assets/icon.svg"
+      }
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx",
+    "skills": [
+      "skills"
+    ]
+  },
+  "dependencies": {
+    "lucide": "^1.67.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@dagrejs/dagre": "^3.1.3",
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@tailwindcss/cli": "^4.3.5",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/d3-force": "^3.0.10",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.187.0",
+    "better-sqlite3": "^12.0.0",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "d3-force": "^3.0.1",
+    "d3-geo": "^3.1.2",
+    "dompurify": "^3.4.17",
+    "esbuild": "^0.28.2",
+    "iso-3166-1": "^2.1.1",
+    "katex": "^0.19.1",
+    "lucide-react": "^1.96.0",
+    "marked": "^18.1.3",
+    "mermaid": "^12.3.0",
+    "modern-screenshot": "^4.7.0",
+    "oxlint": "^1.95.0",
+    "pdfjs-dist": "^6.5.438",
+    "sonner": "^2.0.8",
+    "sucrase": "^3.35.1",
+    "tailwind-merge": "^3.7.3",
+    "tailwindcss": "^4.3.5",
+    "three": "^0.187.0",
+    "topojson-client": "^3.1.0",
+    "topojson-simplify": "^3.0.3",
+    "tsx": "^4.23.15",
+    "tw-animate-css": "^1.5.0",
+    "typescript": "^5.7.0",
+    "us-atlas": "^3.0.1",
+    "vitest": "^3.2.7",
+    "world-atlas": "^2.0.2"
+  },
+  "description": "Live, interactive UI in bb chat: charts, tables, plans, diffs, test runs, pickers and small apps, drawn in your theme.",
+  "scripts": {
+    "build": "bb plugin build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "eval": "tsx evals/run.ts",
+    "eval:gate": "tsx evals/run.ts --gate",
+    "release:check": "vitest run && tsc --noEmit && node scripts/build-site.mjs && tsx scripts/check-release-drift.mjs --check-chunks && node scripts/readme-check.mjs && bb plugin build && tsx evals/run.ts --gate",
+    "lint": "oxlint --report-unused-disable-directives",
+    "check:drift": "tsx scripts/check-release-drift.mjs",
+    "deploy:site": "node scripts/deploy-site.mjs"
+  },
+  "license": "Apache-2.0"
+}

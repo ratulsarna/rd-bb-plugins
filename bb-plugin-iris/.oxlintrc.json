@@ -1,0 +1,5 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": { "correctness": "warn", "suspicious": "off", "pedantic": "off", "style": "off" },
+  "ignorePatterns": ["dist/**", "site-dist/**", "node_modules/**", "evals/results/**"]
+}

@@ -1,0 +1,43 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      "@iris/ui": [
+        "./ui/chunk-api.ts"
+      ]
+    },
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "site",
+    "server.ts",
+    "app.tsx",
+    "bb-source.ts",
+    "project-source.ts",
+    "web-source.ts",
+    "lib",
+    "core",
+    "chunks",
+    "ui",
+    "shared",
+    "tests",
+    "evals"
+  ]
+}

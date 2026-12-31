@@ -1,0 +1,437 @@
+/*
+ * Iris styles beyond Tailwind utilities. bb appends this file unscoped, so
+ * every rule sits under [data-iris-root] (a card), or for the few that Iris's
+ * controls outside a card need too (pins, their chip, the home page), under
+ * [data-iris-chrome]. Every color is a theme token or is
+ * derived from one (ui/palette.ts sets --iris-accent from the theme's primary).
+ * No gradients, no rainbow: one accent, quiet surfaces.
+ */
+
+/* In-card hairlines. Some themes set --border almost equal to the card (Ayu Dark's is
+ * about 1.05:1), so rules, row separators and outlines vanish. Inside a card the border
+ * leans 10% toward the text color: still the theme's own hue, now visible in every theme.
+ * Computed once, on the outermost root, from the theme's --border, then handed to every
+ * descendant. Only the outermost: a nested root would read its own overridden --border and
+ * the two variables would refer to each other. */
+[data-iris-root]:not([data-iris-root] *) {
+  --iris-hairline: color-mix(in oklab, var(--border), var(--foreground) 10%);
+}
+[data-iris-root] * {
+  --border: var(--iris-hairline);
+}
+
+/* A card that is alive (live, waiting on you, or still streaming) shows a thin accent line. */
+[data-iris-root] .iris-edge {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 0;
+  height: 1.5px;
+  border-radius: 2px;
+  background: var(--iris-accent, var(--primary));
+  opacity: 0;
+  transition: opacity 400ms ease;
+  pointer-events: none;
+}
+[data-iris-root] .iris-card[data-state="live"] > .iris-edge,
+[data-iris-root] .iris-card[data-state="waiting"] > .iris-edge {
+  opacity: 1;
+}
+[data-iris-root] .iris-card[data-state="live"] > .iris-edge {
+  animation: iris-breathe 2.8s ease-in-out infinite;
+}
+[data-iris-root][data-streaming] .iris-card > .iris-edge {
+  opacity: 0.7;
+  animation: iris-breathe 1.4s ease-in-out infinite;
+}
+[data-iris-root] .iris-card[data-state="waiting"] {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--iris-accent, var(--primary)) 38%, var(--border)), 0 16px 36px -24px rgb(0 0 0 / 0.45);
+}
+
+/* Card icon: a hairline ring in the border color, the accent while the card is alive. */
+[data-iris-root] .iris-glyph {
+  background: var(--border);
+}
+[data-iris-root] .iris-glyph-alive,
+[data-iris-root] .iris-card[data-state="live"] .iris-glyph,
+[data-iris-root] .iris-card[data-state="waiting"] .iris-glyph {
+  background: var(--iris-accent, var(--primary));
+}
+
+[data-iris-root] .iris-waitchip {
+  background: color-mix(in oklab, var(--iris-accent, var(--primary)) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iris-accent, var(--primary)) 40%, transparent);
+}
+[data-iris-root] .iris-pulse {
+  animation: iris-pulse 1.8s ease-in-out infinite;
+}
+[data-iris-root] .iris-spin,
+[data-iris-chrome] .iris-spin {
+  animation: iris-spin 1s linear infinite;
+}
+
+/* Picked options and the top pick carry the accent ring. */
+[data-iris-root] .iris-picked {
+  box-shadow: 0 0 0 1.5px var(--iris-accent);
+  background: color-mix(in oklab, var(--iris-accent) 7%, transparent);
+}
+[data-iris-root] .iris-top-pick {
+  box-shadow: 0 0 0 1.5px var(--iris-accent);
+}
+
+/* Loading placeholders. */
+[data-iris-root] .iris-shimmer,
+[data-iris-chrome] .iris-shimmer,
+[data-iris-chrome].iris-shimmer {
+  background: var(--muted);
+  animation: iris-breathe 1.6s ease-in-out infinite;
+}
+
+/* Bars and arcs ease into their new size when inputs move. */
+[data-iris-root] .iris-bar {
+  transition: width 260ms cubic-bezier(0.2, 0.8, 0.2, 1), height 260ms cubic-bezier(0.2, 0.8, 0.2, 1), stroke-dasharray 260ms ease, y 260ms ease, x 260ms ease;
+}
+
+/* Sliders in theme colors. */
+[data-iris-root] .iris-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+[data-iris-root] .iris-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--iris-accent) var(--iris-fill, 50%), var(--muted) var(--iris-fill, 50%));
+}
+[data-iris-root] .iris-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--muted);
+}
+[data-iris-root] .iris-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--iris-accent);
+}
+[data-iris-root] .iris-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 0 0 1.5px var(--iris-accent), 0 1px 3px rgb(0 0 0 / 0.25);
+}
+[data-iris-root] .iris-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 0 0 1.5px var(--iris-accent), 0 1px 3px rgb(0 0 0 / 0.25);
+}
+[data-iris-root] .iris-range:focus-visible {
+  outline: none;
+}
+[data-iris-root] .iris-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--iris-accent) 40%, transparent);
+}
+
+/* Horizontal chip rows scroll without a visible bar. */
+[data-iris-root] .iris-scroll-x {
+  scrollbar-width: none;
+}
+[data-iris-root] .iris-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+/* Prose inside cards: tighter than a chat message. */
+[data-iris-root] .iris-prose > :first-child {
+  margin-top: 0;
+}
+[data-iris-root] .iris-prose > :last-child {
+  margin-bottom: 0;
+}
+
+/* Mermaid in the card's style: rounded nodes. Edge labels keep the renderer's own colors: bb
+ * draws them on a light knockout with dark text, so the label box is never recolored here. */
+[data-iris-root] .iris-diagram g.node rect,
+[data-iris-root] .iris-diagram g.cluster rect {
+  rx: 8px;
+  ry: 8px;
+}
+
+/* A diagram wider than the card scrolls from its left edge; centering would hide that edge. */
+[data-iris-root] .iris-diagram :has(> svg) {
+  justify-content: safe center !important;
+}
+
+/* Clickable Mermaid nodes. */
+[data-iris-root] .iris-diagram g.node:hover > *:first-child,
+[data-iris-root] .iris-diagram g.node:focus-visible > *:first-child {
+  filter: brightness(1.12);
+  stroke: var(--iris-accent) !important;
+}
+[data-iris-root] .iris-diagram g.node:focus-visible {
+  outline: none;
+}
+
+[data-iris-root] .iris-readout {
+  filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.18));
+}
+
+[data-iris-root] .iris-tools {
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+/* While a card draws itself to an image: no toolbar, no hover readouts, and the layout closes up around them. */
+[data-iris-snapshot] .iris-tools,
+[data-iris-snapshot] .iris-readout,
+[data-iris-snapshot] [data-iris-snapshot-skip] {
+  display: none !important;
+}
+/* The menu of a block with no card frame (ui/menu-spot.ts): beside the block, shown while the pointer or focus is in
+   it, or on a line of its own above it. Never over the block, which may hold anything there. */
+[data-iris-root] .iris-block-menu {
+  display: flex;
+  justify-content: flex-end;
+  /* Takes the block's own top margin, so the line costs little room. */
+  margin-top: -8px;
+}
+[data-iris-root] .iris-block-menu .iris-tools {
+  box-shadow: none;
+}
+@media (hover: hover) {
+  [data-iris-root] .iris-block-menu[data-spot="beside"] {
+    position: absolute;
+    top: 0;
+    left: 100%;
+    margin: 0;
+    /* Padding, not a margin: the pointer stays inside the block on its way to the menu. */
+    padding-left: 4px;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  [data-iris-root]:hover > .iris-block-menu,
+  [data-iris-root] > .iris-block-menu:focus-within,
+  [data-iris-root] > .iris-block-menu:has([aria-expanded="true"], [data-pinned]) {
+    opacity: 1;
+  }
+}
+[data-iris-root] .iris-card .iris-tools {
+  box-shadow: none;
+  background: transparent;
+}
+
+@keyframes iris-flow {
+  to {
+    background-position: 200% 0;
+  }
+}
+@keyframes iris-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes iris-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes iris-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Math: KaTeX sits in the card's text color; display formulas scroll, never overflow. */
+[data-iris-root] .iris-math-display .katex-display {
+  margin: 0.25em 0;
+}
+[data-iris-root] .iris-math .katex {
+  font-size: 1.12em;
+}
+
+/* Live progress: a bar that is moving breathes gently. */
+[data-iris-root] .iris-progress-run {
+  animation: iris-breathe 1.8s ease-in-out infinite;
+}
+[data-iris-root] .iris-progress-indeterminate {
+  animation: iris-sweep 1.6s ease-in-out infinite;
+}
+@keyframes iris-sweep {
+  from {
+    left: -33%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+/* Learning: a step or question eases in; flashcards flip in 3D. */
+[data-iris-root] .iris-step-in {
+  animation: iris-step-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-iris-root] .iris-spin-slow {
+  animation: iris-spin 1.6s linear infinite;
+}
+[data-iris-root] .iris-flip {
+  perspective: 1200px;
+}
+[data-iris-root] .iris-flip-inner {
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+[data-iris-root] .iris-flip[data-flipped] .iris-flip-inner {
+  transform: rotateY(180deg);
+}
+[data-iris-root] .iris-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+[data-iris-root] .iris-flip-back {
+  transform: rotateY(180deg);
+}
+[data-iris-root] .iris-flip:hover .iris-flip-face {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent);
+}
+@keyframes iris-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes iris-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* TerminalReplay: the cursor blinks while a session plays. */
+[data-iris-root] .iris-caret {
+  animation: iris-caret 1s steps(1) infinite;
+}
+@keyframes iris-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: every Iris animation and eased transition stops, in one place. */
+@media (prefers-reduced-motion: reduce) {
+  [data-iris-root] .iris-edge,
+  [data-iris-root] .iris-glyph-alive,
+  [data-iris-root] .iris-pulse,
+  [data-iris-root] .iris-spin,
+  [data-iris-root] .iris-spin-slow,
+  [data-iris-root] .iris-shimmer,
+  [data-iris-root] .iris-progress-run,
+  [data-iris-root] .iris-progress-indeterminate,
+  [data-iris-root] .iris-step-in,
+  [data-iris-root] .iris-caret,
+  [data-iris-chrome] .iris-spin,
+  [data-iris-chrome] .iris-shimmer,
+  [data-iris-chrome].iris-shimmer {
+    animation: none !important;
+  }
+  [data-iris-root] .iris-bar,
+  [data-iris-root] .iris-flip-inner {
+    transition: none !important;
+  }
+}
+
+/* Touch: small controls keep their look but take a 44 px tall target, and fields grow to 40 px. */
+@media (pointer: coarse) {
+  [data-iris-root] .iris-hit,
+  [data-iris-chrome] .iris-hit {
+    position: relative;
+  }
+  [data-iris-root] .iris-hit::after,
+  [data-iris-chrome] .iris-hit::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - 44px) / 2)) 0;
+  }
+  /* Inside a sideways scroller an overhanging tap area would make the track scroll vertically
+   * too; there the buttons grow to 36 px instead. */
+  [data-iris-root] .iris-scroll-x > .iris-hit {
+    min-height: 36px;
+  }
+  [data-iris-root] .iris-scroll-x > .iris-hit::after {
+    inset: 0;
+  }
+  /* Round swatches grow both ways, so they stay circles. */
+  [data-iris-root] .iris-scroll-x > .iris-swatch {
+    min-width: 36px;
+  }
+  [data-iris-root] .iris-tools button[aria-haspopup] {
+    width: 36px;
+  }
+  [data-iris-root] .iris-field {
+    min-height: 40px;
+  }
+}
+
+/* The selected option of a segmented control sits above its muted track. The card color does
+ * that in light themes; in dark ones the card is darker than the track, so it lifts a step. */
+[data-iris-root] button.bg-card:is([aria-selected="true"], [aria-checked="true"], [aria-pressed="true"]) {
+  background-color: var(--iris-raised, var(--card));
+}
+
+/* Links read as links in every theme: an underline at 40% of the text color, full on hover. */
+[data-iris-root] .iris-link {
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+}
+[data-iris-root] .iris-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Sideways scrollers show there is more: the edge with hidden content fades out, driven by the
+ * scroll position itself. Nothing fades when everything fits, and browsers without scroll-driven
+ * animations simply show no fade. */
+@property --iris-fade-l {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --iris-fade-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes iris-scroll-fade {
+  0% {
+    --iris-fade-l: 0px;
+    --iris-fade-r: 28px;
+  }
+  6% {
+    --iris-fade-l: 28px;
+  }
+  94% {
+    --iris-fade-r: 28px;
+  }
+  100% {
+    --iris-fade-l: 28px;
+    --iris-fade-r: 0px;
+  }
+}
+/* Framed scrollers (tables with a ring and sticky first columns) are left alone: a mask would cut
+ * their ring and fade their pinned columns. */
+@supports (animation-timeline: scroll()) {
+  [data-iris-root] .iris-scroll-x:not(.ring-1) {
+    mask-image: linear-gradient(to right, transparent 0, #000 var(--iris-fade-l), #000 calc(100% - var(--iris-fade-r)), transparent 100%);
+    animation: iris-scroll-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+/* The native date picker's calendar icon sits at the weight of the other field icons. */
+[data-iris-root] input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: 0.55;
+  cursor: pointer;
+}
+[data-iris-root] input[type="date"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 0.9;
+}
