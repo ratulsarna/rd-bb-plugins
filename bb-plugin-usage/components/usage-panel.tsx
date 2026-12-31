@@ -225,9 +225,9 @@ function ProviderCard({
   return (
     <article
       aria-labelledby={headingId}
-      className="overflow-hidden rounded-lg border border-border bg-card/40"
+      className="min-w-0 overflow-hidden rounded-lg border border-border bg-card/40"
     >
-      <header className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
+      <header className="flex min-w-0 items-center gap-2 border-b border-border/70 px-3 py-2">
         <span
           aria-hidden="true"
           className="grid size-6 shrink-0 place-items-center rounded-md"
@@ -236,7 +236,7 @@ function ProviderCard({
           <ProviderMark id={provider.id} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
             <h2
               id={headingId}
               className="truncate text-[13px] font-semibold leading-tight tracking-tight text-foreground"
@@ -387,7 +387,7 @@ function SortableCard({ provider, now }: { provider: ProviderUsage; now: number 
       ref={setNodeRef}
       data-usage-card=""
       style={{ transform: CSS.Translate.toString(transform) }}
-      className={`rounded-lg ${isDragging ? "relative z-10 opacity-80 shadow-lg" : ""} ${isOver && !isDragging ? "ring-2 ring-ring" : ""}`}
+      className={`min-w-0 rounded-lg ${isDragging ? "relative z-10 opacity-80 shadow-lg" : ""} ${isOver && !isDragging ? "ring-2 ring-ring" : ""}`}
     >
       <ProviderCard
         provider={provider}
@@ -472,7 +472,7 @@ export function UsagePanel() {
 
   return (
     <div ref={container} className="@container h-full overflow-y-auto px-3 py-3">
-      <div className="mx-auto w-full max-w-4xl">
+      <div className="mx-auto w-full min-w-0 max-w-4xl">
         {state.phase === "loading" && <UsageSkeleton />}
         {state.phase === "error" && (
           <div
@@ -498,9 +498,9 @@ export function UsagePanel() {
             <SortableContext items={keys} strategy={noShift}>
               {/* Explicit columns, not one grid: a grid row grows to its tallest
                   card and leaves a hole under the short ones. */}
-              <div className={`grid items-start gap-2.5 ${twoColumns ? "grid-cols-2" : ""}`}>
+              <div className={`grid items-start gap-2.5 ${twoColumns ? "grid-cols-2" : "grid-cols-1"}`}>
                 {columns.map((column, index) => (
-                  <div key={index} className="grid min-w-0 gap-2.5">
+                  <div key={index} className="grid min-w-0 grid-cols-1 gap-2.5">
                     {column.map((provider) => (
                       <SortableCard key={cardKey(provider)} provider={provider} now={now} />
                     ))}
