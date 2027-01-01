@@ -11,6 +11,7 @@ Personal plugins for [bb](https://github.com/ymichael/bb).
 - [`bb-plugin-claude-accounts`](./bb-plugin-claude-accounts): switch Claude Code accounts on selected machines from any BB browser.
 - [`bb-plugin-council`](./bb-plugin-council): bring one or two more models into a chat and talk to them as a group.
 - [`bb-plugin-favorites`](./bb-plugin-favorites) — save machine / harness / model setups and open New Thread already set to them.
+- [`bb-plugin-machine-stats`](./bb-plugin-machine-stats) — live CPU, memory, disk, GPU, VRAM, and temperature stats in every thread's context card, banner, and Info tab for the machine that thread runs on.
 
 ## Development
 
